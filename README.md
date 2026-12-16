@@ -1,0 +1,249 @@
+# Macエージェントアプリ（試作）
+
+Macで動く「AIエージェント」アプリの画面の試作です。React + Tailwind + Motion（アニメーション、MIT）で作り、Tauri で Mac アプリにできるようにしてあります。
+見た目と動きは Apple の ChatGPT アプリのような、落ち着いた Mac らしい形を目指しています。
+この Mac に入っている **Claude Code** と **Codex** を、そのまま動かせます（API キーはいりません）。**DeepSeek** は、設定で API キーを登録すると会話に使えます。
+
+## できること
+
+- 入力欄の「＋」の横のメニューで、Claude Code・Codex・DeepSeek を切り替えます（選んだものは次回も残ります）。Claude Code と Codex は、その横でモデルと考える深さ、AI に任せる範囲も選べます
+- 入力欄の「＋」で、フォルダやファイルを依頼に添えられます。Finder から落としても添えられます
+- 左のタブに会話の一覧（検索・新規 ⌘N・削除）。フォルダごとに会話をまとめる「プロジェクト」も作れます。会話はアプリ内に保存されます。消した会話は、出てくるお知らせの「元に戻す」で戻せます
+- 左のタブの幅は、タブと会話の間をドラッグして変えられます。会話の欄の幅も、設定の「レイアウト」で変えられます
+- 送ると「考え中 → 計画 → ツール実行 → 許可の確認 → 答えが流れる」の順に動きます
+- 答えは Markdown として表示します（見出し・番号付きリスト・表・チェックリスト・コード・リンク・数式）。数式は LaTeX（`$…$`・`$$…$$`・`\(…\)`・`\[…\]`）を KaTeX で描きます。お金の「$5」などは数式にしません。コードには色分けとコピーボタンが付きます。リンクはアプリの中ではなく、Mac の既定のブラウザで開きます。画像は勝手に読み込まず、押すとブラウザで開くリンクにしています
+- 続けて行った「読む・探す・ページを開く」ツールは「1回検索し、ファイルを3つ読みました」のように1行にまとまり、押すと1つずつ見られます。ファイルの書き換えは変更点（足した行・消した行）、コマンドは結果をターミナル風に表示します
+- 許可カードには、実際に起きること（コマンド・変更点・送るメールの中身）が出ます。⌘⏎ で許可、esc でやめる。「次からは同じ操作を確認しない」も選べます
+- 入力欄の「＋」の横にモデル選択とコンテキストメーターがあります。メーターは、AI が一度に覚えていられる量のうち、この会話でどれだけ使ったかの目安です（7割で黄色、9割で赤）。押すと内訳が出ます
+- 送信中は ■ で止められます。日本語入力の変換中に Enter を押しても送信されません
+- ボタンにマウスを乗せると、名前とショートカットが出ます。準備中の機能やエラーは右上のお知らせで知らせます
+- AI が作った 3D モデル（glb・gltf・stl・obj・ply・3mf）と PDF は、右のプレビューで見られます。3D モデルはメッシュの線や部品ごとの一覧も見られます（「プレビュー」を参照）
+- 答えや会話を PDF で保存できます（「PDF で保存」を参照）
+- 最初の画面には、つなげる予定の AI（Claude・ChatGPT・Kiro・Devin）のイラストが出ます。横にドラッグすると回ります（高さが足りない画面では出しません）
+
+## Claude Code と Codex を使う
+
+必要なもの: Node.js 22 以上（`npx` が使えること）と、ログイン済みの Claude Code（`claude`）・Codex（`codex`）。
+
+- **つなぎ方:** AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の公式の変換ツール（`@agentclientprotocol/claude-agent-acp@0.118.0`、`@agentclientprotocol/codex-acp@2.16.0`）を `npx` で動かします。版は固定しています（`src-tauri/src/agents.rs` の `AGENTS`）。初めて使うときは変換ツールのダウンロードで少し待ちます。
+- **アカウントと料金:** ターミナルでログインしているアカウント（Claude は claude.ai、Codex は ChatGPT）で動き、使った分はそれぞれのプランの利用枠から引かれます。
+- **作業フォルダ:** AI はこのフォルダの中で読み書きし、コマンドを実行します。最初は `~/Documents/Agent` です。設定の「AI の作業」で変えられます。プロジェクトの会話では、そのプロジェクトのフォルダを使います。
+- **モデルと考える深さ:** 入力欄のチップ（例:「標準のモデル」）で選びます。考える深さはメニューのいちばん上、モデルはその下の一覧です。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
+- **任せる範囲:** 入力欄の盾のボタンか、設定で選べます。次に送ったときから変わります。
+  - 計画だけ: Claude は Plan、Codex は Read-only ＋計画モード。ファイルは変えずに計画を立てます
+  - 毎回確認（最初の設定）: Claude は Manual、Codex は Read-only。ファイルの書き換えやコマンドの前に、毎回許可カードが出ます
+  - 編集は任せる: Claude は Accept edits、Codex は Workspace access
+  - おまかせ: Claude は Auto、Codex は Auto review。AI が危ないと判断したときだけ確認します
+  - すべて許可: Claude は Bypass permissions、Codex は Full access。確認せずに何でも実行するので、信頼できる作業だけに使ってください
+- **添付:** 添えたフォルダやファイルは、場所のリンク（ACP の `resource_link`）と依頼の文の両方で AI に渡します。AI は自分でその中を読みます。作業フォルダの外のものを読むときは、許可カードが出ることがあります。
+- **画面での見え方:** 考えた中身、ツール（読み込みのまとめ・変更点・コマンドの結果）、許可カード、答えを見せます。コンテキストメーターは AI から届いた実際の値です。
+- **止める:** ■ を押すと AI に取り消しを伝えます。アプリを閉じると、動いていた AI も止まります。
+- **会話の続き:** 同じ会話の中では、AI が前のやりとりを覚えています。アプリを開き直したあとに古い会話で続けるときは、これまでのやりとりを最初の依頼に添えて渡します。
+- **うまく動かないとき:** 「ログインしていません」と出たら、Claude Code はターミナルで `claude` を開いて `/login`、Codex は `codex login` を実行してください。
+
+## DeepSeek を使う（API キー）
+
+- **登録:** 設定（⌘,）の「API キー」に、DeepSeek のサイト（https://platform.deepseek.com/api_keys 。設定の「キーを作る」で開きます）で作ったキーを貼り付けて「登録」を押します。保存の前に、そのキーが使えるかを DeepSeek に確かめます（モデルの一覧を聞くだけなので、料金はかかりません）。
+- **キーのしまい方:** キーは Mac のキーチェーン（サービス `com.example.macagent`、アカウント `deepseek-api-key`）に入れます。キーを使うのは Rust 側（`src-tauri/src/deepseek.rs`）だけで、画面側（JavaScript）へは戻しません。画面に出すのは末尾の4文字だけです。送り先は `https://api.deepseek.com` に固定しています。
+- **モデル:** DeepSeek Flash（`deepseek-flash`、速くて安い）と DeepSeek V4 Pro（`deepseek-v4-pro`、より賢い）。考えた中身は「◯秒 考えました」を押すと見られます。
+- **考える深さ:** 入力欄の「考える深さ」で、考えない・低・高（標準）・最大 から選べます。「考えない」は思考モードを切って、すぐに答えます（`thinking` と `reasoning_effort`）。覚えていられる量は 100 万トークンで、コンテキストメーターには DeepSeek から届いた実際の値が出ます。
+- **できること:** 会話だけです。ファイルの読み書きやコマンドの実行はしません。ファイルの作業は Claude Code か Codex に切り替えて頼みます。
+- **添付:** DeepSeek は自分でファイルを開けないので、添えたフォルダやファイルはアプリが中身を読んで、文章として一緒に送ります（`src-tauri/src/attach.rs`）。読むのはホームフォルダか一時フォルダの中の文字のファイルだけで、1 ファイル 64 KB・全部で 400 KB までです。`.env`・鍵・隠しファイル・`node_modules` などは読みません。送った分も料金に入ります。
+- **料金:** 使った分は DeepSeek の残高から引かれます。100 万トークンあたり、Flash は入力 $0.15・出力 $0.6、V4 Pro は入力 $0.66・出力 $1.98 です。日本時間の平日 10〜13 時と 15〜19 時は 2 倍になります（2026年12月時点。https://api-docs.deepseek.com/quick_start/pricing ）。
+- **会話の続き:** 送るたびに、その会話のこれまでのやりとり（文章の部分）を一緒に送ります。エラーで終わったやりとりは送りません。
+- **キーチェーンの確認:** アプリを作り直したあと、最初に DeepSeek に送るときに、Mac が「キーチェーンの情報を使おうとしています」と聞くことがあります。「常に許可」を選んでください。
+- **うまく動かないとき:** 「API キーが正しくありません」と出たら設定で登録し直し、「残高が足りません」と出たら DeepSeek のサイトでチャージしてください。
+
+## プロジェクト
+
+- 左のタブの「プロジェクト」の「＋」でフォルダを選ぶと、そのフォルダのプロジェクトができます。プロジェクトの中で始めた会話では、Claude Code と Codex はそのフォルダで作業します。
+- プロジェクトの行の「…」から、新しい会話・名前を変える・Finder で表示・一覧から外す ができます。一覧から外しても、フォルダとファイルは消しません。中の会話は「チャット」に移ります。
+- 会話の行の「…」から、ほかのプロジェクトへ移す・プロジェクトから外す・PDF で保存・削除 ができます。
+- プロジェクトは `localStorage` の `mac-agent-app:projects` に保存します（`src/lib/projects.ts`）。
+
+## PDF で保存
+
+- 答えの下の ⤓ ボタンで、その答え（と直前の質問）を PDF にします。会話の行の「…」の「PDF で保存…」で、会話全部を PDF にします。
+- 保存先を選ぶと、A4 の PDF を作ります。数式・表・コードもそのまま入り、長いときはページが分かれます。
+- 仕組み: 画面の裏に PDF 用の見た目（`src/components/agent/PrintView.tsx`、`src/index.css` の `@media print`）を用意し、Mac の印刷の仕組み（NSPrintOperation）で、印刷の画面を出さずにファイルに保存します（`src-tauri/src/pdf.rs`）。
+
+## プレビュー（3D モデルと PDF）
+
+- **開き方:** AI が 3D モデルや PDF のファイルを作ったり、答えの中でファイル名を出したりすると、答えの下にカードが出ます。押すと右にプレビューが開きます。答えの中の `house.obj` のようなファイル名も押せます。Finder から 3D モデルのファイルをウィンドウに落としても開けます（ほかのファイルを落とすと、依頼に添えます）。
+- **自動で開く:** 答えが終わったときに新しいファイルがあれば、プレビューが空いているときだけ自動で開きます。
+- **見方:** ドラッグで回す、スクロール（2本指）で拡大、右ドラッグで移動。下のボタンで、視点を戻す・自動で回す・表示（面／面＋線／線）・メッシュの一覧・上下の向きの入れ替え・アニメーションの再生と停止・Finder で表示ができます。三角形・頂点・メッシュの数と大きさ（ファイルの単位のまま）も出ます。
+- **メッシュ:** 「面＋線」で、面の上にメッシュ（三角形の線）を重ねます。アニメーションにもついていきます。「メッシュの一覧」では部品ごとの名前と三角形の数が出て、目のボタンで隠す・見せる、指すと枠で示す、名前を押すとその部品に寄る ができます。
+- **PDF:** Mac の WebKit の表示機能でそのまま見せます。
+- **形式:** GLB / glTF（Draco・meshopt・KTX2 の圧縮、アニメーションにも対応）、STL、OBJ（.mtl の色と画像も読む）、PLY（面がないものは点群として表示）、3MF。STL と 3MF は Z が上の向きで作られることが多いので、立たせて表示します。
+- **幅:** 広いウィンドウでは会話の横に並び、左のふちをドラッグすると幅を変えられます（ダブルクリックで元の幅）。狭いウィンドウでは右から重なって出ます。
+- **読めるファイル:** Rust 側（`src-tauri/src/preview.rs`）が `agent-preview://` で画面に渡します。開けるのはホームフォルダか一時フォルダの中の 3D モデルと PDF だけです。付属ファイル（.bin・.mtl・画像）は、開いたモデルと同じフォルダかその下にあるものだけを渡します。ほかの種類のファイルは渡しません。
+- **表示の仕組み:** three.js（MIT）で描きます。three.js はプレビューを初めて開いたときに読み込むので、起動は遅くなりません。動かしていないときは描き直さないので、電池をあまり使いません。
+
+## 動き（アニメーション）
+
+- 最初は画面の真ん中に入力欄があり、送ると下へすべるように移動します
+- あいさつの文字が1文字ずつぼかしから浮かび上がります
+- 答えは文字がふわっと出てきて、最後に黒い点が呼吸するように動きます
+- 計画のチェックマークは線を描くように付き、全部終わると1行にたたまれます
+- 許可カードはふちがゆっくり光り、答えると小さくたたまれます
+- サイドバー（⌘\）、モデル選択メニュー、ツールの詳細はバネのように開閉します
+- Mac の「視差効果を減らす」がオンのときは動きを止めます
+- Tauri では、サイドバーに Mac 本物のすりガラス（vibrancy）が出ます
+
+## 見た目（Liquid Glass 風）
+
+- サイドバー・入力欄・ボタン・カードは、後ろが透けてぼける「ガラス」にしてあります（`src/index.css` の `.glass` `.glass-strong` `.glass-side`）
+- ガラスのふちには細い光の線、上の方には光の反射（`.sheen`）が乗ります
+- サイドバーはウィンドウのふちから少し浮いた、角の丸いパネルです
+- 色は Apple のシステムカラー（青 #007AFF など）。自分のメッセージと送信ボタンは青です
+- 大きな画面のブラウザでは、Mac のデスクトップに浮かぶウィンドウとして表示します（信号機ボタンは見た目だけ）。Mac アプリにすると本物のウィンドウになります
+
+- それ以外 … Web検索とメモ保存の流れになります
+
+
+## 設定
+
+右上の歯車ボタン、サイドバーの一番下の名前の行、または ⌘, で設定を開けます。変えた設定はすぐに保存され、次に開いたときも残ります。
+
+- **表示の大きさ:** 文字やボタンなど、画面全体の大きさを 85%・100%・115%・130%・150% から選べます。⌘＋ / ⌘− で一段ずつ、⌘0 で標準に戻ります。Mac アプリでは Safari の拡大と同じ仕組み（`src-tauri/src/lib.rs` の `set_ui_scale`）で拡大し、起動したときも前回の大きさで開きます。左上の信号機ボタンは大きくならないので、上の列の位置は `src/index.css` の `--head-h` などで合わせています。
+- **レイアウト:** 「カスタマイズ…」を押すと、設定が閉じて下に調整の板が出ます。後ろの画面がそのままプレビューで、会話の欄と左のタブが点線で囲まれ、幅が書かれます（空の会話のときは見本の会話を出します）。会話の欄は 560〜1200px、左のタブは 220〜420px。左のタブは、ふだんもタブと会話の間をドラッグして変えられます（ダブルクリックで標準の 268px、矢印キーでも動きます）。
+- **外観:** 自動（Mac の設定に合わせる）、ライト、ダーク。
+- **アクセントカラー:** ブルー、パープル、ピンク、レッド、オレンジ、イエロー、グリーン、グラファイトの 8 色。macOS のアクセントカラーと同じ並びです。ボタン、吹き出し、壁紙、最初の画面の光がまとめて変わります。
+- **入力:** 「⌘ + Enter で送る」をオンにすると、Enter は改行になります（長い文章を書くとき向け）。
+- **プロフィール:** サイドバーの一番下に出る名前を変えられます。
+- **API キー:** DeepSeek の API キーの登録・変更・削除（「DeepSeek を使う」を参照）。
+
+色を足すときは `src/lib/themes.ts` の `THEMES` に 1 行足します。大きさの段階は `src/lib/settings.ts` の `SCALES` で変えられます（Rust 側で受け付けるのは 80%〜160%）。
+
+## 部品の一覧（src/components/agent/）
+
+ほとんどは自分で書いた部品です。`CodeBlock.tsx` と `AgentOrbit.tsx` は affectUI の無料部品（Code Block、Model Orbit。MIT）をもとに、このアプリの色と日本語に合わせています（著作権表示は `THIRD_PARTY_NOTICES.md`）。外部の有料部品は使っていません。
+
+| ファイル | 役割 |
+|---|---|
+| ChatComposer.tsx | 入力欄・送信・停止。下の列に＋・モデル選択・コンテキストメーター |
+| ModelPicker.tsx | モデル選択（上へ開くメニュー） |
+| ContextMeter.tsx | コンテキストメーター（使った量の輪と内訳） |
+| ThinkingLoader.tsx | 考え中の表示 |
+| AgentPlan.tsx | 計画のチェックリスト |
+| ToolCallCard.tsx | ツール実行のカード（変更点・コマンドの結果も出す） |
+| ToolGroup.tsx | 続けて行ったツールを1行にまとめる |
+| DiffView.tsx | ファイルの変更点（足した行は緑、消した行は赤） |
+| TerminalView.tsx | コマンドとその結果 |
+| ApprovalCard.tsx | 許可の確認（⌘⏎ / esc、「次からは確認しない」） |
+| ResponseStream.tsx / Markdown.tsx | 答えを Markdown として少しずつ表示 |
+| CodeBlock.tsx | コードの表示（色分け・コピー・行番号） |
+| AgentOrbit.tsx | 最初の画面のイラスト |
+| SettingsDialog.tsx | 設定の画面 |
+| LayoutEditor.tsx | レイアウトのカスタマイズ（会話の欄と左のタブの幅） |
+| ModeSwitch.tsx | 入力欄の「AI に任せる範囲」 |
+| AgentModelPicker.tsx | Claude Code・Codex のモデルと考える深さ |
+| Popover.tsx | 小さなメニュー（入力欄や左のタブの「…」で使う） |
+| PrintView.tsx | PDF で保存するときの見た目 |
+| PreviewPanel.tsx / ModelViewer.tsx | 3D モデルのプレビュー（右のパネルと、three.js で描く部分） |
+| ModelFiles.tsx | 答えの下に出る「3D で見る」のカード |
+| Tooltip.tsx / Kbd.tsx | ボタンの名前とショートカットの札 |
+| Toaster.tsx | 右上のお知らせ（`src/lib/notify.ts` の `notify()` で出す） |
+| Switch.tsx / TextField.tsx | 設定で使うスイッチと入力欄 |
+| Sidebar.tsx | 会話の一覧とプロジェクト |
+
+画面側（App.tsx）は Part というデータを部品に渡しているだけなので、部品ごとに入れ替えられます。
+ツールの種類（`kind`）と中身（`content` の `diff` / `terminal`）の形は、AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の `tool_call` に合わせてあります。
+
+## Macで動かす
+
+必要なもの: Node.js 20 以上
+
+```bash
+npm install
+npm run dev
+```
+
+ブラウザで http://localhost:1420 を開くと動きます。
+
+## Macアプリにする（Tauri）
+
+1. Xcode のコマンドラインツールを入れる
+
+```bash
+xcode-select --install
+```
+
+2. Rust を入れる（入れたらターミナルを開き直す）
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+3. アプリとして起動（初回は Rust の部品のダウンロードで数分かかります）
+
+```bash
+npm run tauri dev
+```
+
+4. 配れる .app を作る
+
+```bash
+npm run tauri build
+```
+
+`src-tauri/target/release/bundle/macos/Agent.app` ができます。
+ウィンドウは上のタイトルバーを消して、左上の信号機ボタンがサイドバーに重なる Mac らしい形にしてあります（`src-tauri/tauri.conf.json` の `titleBarStyle: "Overlay"`）。
+サイドバーのすりガラスは `windowEffects: sidebar` と `macOSPrivateApi` で出しています。App Store に出すときは、この2つを外してください。
+アイコンを変えるときは `app-icon.png` を差し替えて `npx tauri icon app-icon.png` を実行します。
+
+Apple シリコンの Mac（macOS 26）でビルドして、起動することを確かめてあります。答えの中のリンクを開くのには、Tauri 公式の opener プラグインを使っています。開けるのは http / https / mailto / tel だけです（`src-tauri/capabilities/default.json`）。
+
+## ほかの AI をつなぐ
+
+ACP に対応した AI（Kiro CLI など）は、`src-tauri/src/agents.rs` の `AGENTS` に起動のしかたを足し、`src/lib/provider.ts` の一覧に足すとつなげます。
+ACP を使わない AI は、`src/lib/types.ts` の `AgentProvider` を実装して、`src/lib/provider.ts` で差し替えます。
+
+```ts
+export const realProvider: AgentProvider = {
+  models: [{ id: "my-model", name: "本物のモデル", note: "", contextWindow: 200_000 }],
+  async run(prompt, history, model, ctx) {
+    ctx.emit({ type: "thinking", label: "考えています" });
+    // 1. モデルを呼ぶ（ストリーミング）
+    // 2. 文章が来たら        ctx.emit({ type: "text", delta })
+    // 3. ツールを使うなら    ctx.emit({ type: "tool", call: { ...kind: "edit", status: "running" } }) → 実行 → status: "done"
+    //    変更点やコマンドの結果は call.content に { type: "diff", path, oldText, newText } や { type: "terminal", command, output } で入れる
+    // 4. 危ない操作の前は    const ok = await ctx.requestApproval({ title, detail, risk: "high", preview: { type: "command", command } })
+    //                        ok は "once"（今回だけ）/ "always"（次からは確認しない）/ false（やめる）
+    // 5. 最後に              ctx.emit({ type: "text-end" })
+  },
+};
+```
+
+- **APIキーは画面側（JavaScript）に書かない**でください。Mac アプリでは `#[tauri::command]` を作って Rust 側から API を呼び、結果を画面に送るのが安全です。DeepSeek（`src-tauri/src/deepseek.rs` と `src/lib/deepseek.ts`）がその例で、キーはキーチェーンに入れ、答えは Channel で少しずつ画面へ流しています。
+- ブラウザだけで試す間は、自分の Mac で動かす小さなサーバーを経由させる方法もあります。
+
+## ファイル構成
+
+```
+index.html              画面の入り口
+src/App.tsx             画面全体と、エージェントの知らせを部品に振り分ける処理
+src/components/agent/   部品
+src/lib/provider.ts     どのエージェントを使うかの切り替え
+src/lib/acp.ts          ACP（JSON-RPC）でエージェントとやりとりするつなぎ役
+src/lib/acpProvider.ts  Claude Code・Codex からの知らせを、画面の部品に置き換える
+src-tauri/src/agents.rs Claude Code・Codex の変換ツールを起動・停止し、1行ずつ受け渡す（決まったものだけ起動できる）
+src/lib/deepseek.ts     DeepSeek との会話と、API キーの登録状態
+src/lib/preview.ts      会話の中の 3D モデルと PDF を見つける・プレビューで開く
+src/lib/projects.ts     プロジェクト（フォルダごとの会話のまとまり）
+src/lib/agentConfig.ts  Claude Code・Codex の設定の選択肢（モデル・考える深さ・モード）
+src/lib/pdf.ts          答えや会話を PDF で保存する
+src-tauri/src/pdf.rs    PDF 用の見た目を、Mac の印刷の仕組みでファイルにする
+src-tauri/src/attach.rs 添えたフォルダの中身を読む（DeepSeek に渡す）
+src/lib/modelStage.ts   3D モデルを描く（three.js。読み込み・カメラ・光・影）
+src-tauri/src/preview.rs 3D モデルとその付属ファイルだけを画面に渡す（agent-preview://）
+src-tauri/src/deepseek.rs DeepSeek の API を呼ぶ（キーはキーチェーン、送り先は固定）
+src/lib/settings.ts     設定（表示の大きさ・外観・色・送るキー・名前）の保存と反映
+src/lib/tokens.ts       コンテキストメーター用の、使った量の目安の計算
+src/lib/diff.ts         変更点を行ごとに比べる計算
+THIRD_PARTY_NOTICES.md  もとにしたオープンソースの著作権表示
+src/lib/types.ts        データの形
+src-tauri/              Mac アプリ化の設定（Tauri 2）
+```
+
+`npm run build:single` で、1ファイルの HTML（dist-single/index.html）も作れます。

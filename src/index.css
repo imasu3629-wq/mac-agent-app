@@ -1,0 +1,434 @@
+@import "tailwindcss";
+
+/*
+  自分で書いたスタイルは必ず @layer base / @layer components の中に入れる。
+  レイヤーの外に書くと Tailwind のクラス（absolute、text-white、font-semibold など）より強くなり、
+  部品に付けたクラスが効かなくなる。
+*/
+
+/* Apple らしい落ち着いた色。ライト/ダークは OS 設定（または data-theme）で切り替え */
+@layer base {
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #1e1e1e);
+    --side: light-dark(rgba(255, 255, 255, 0.42), rgba(40, 40, 42, 0.45));
+    --side-solid: light-dark(#ececee, #232325);
+    --win: light-dark(rgba(236, 236, 240, 0.72), rgba(28, 28, 30, 0.72));
+    --panel: light-dark(#f2f2f7, #2c2c2e);
+    --hover: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
+    --active: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.11));
+    --ink: light-dark(#1d1d1f, #f5f5f7);
+    --mute: light-dark(#6e6e73, #a1a1a6);
+    --faint: light-dark(#a1a1a6, #6e6e73);
+    --line: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+    --accent: light-dark(#007aff, #0a84ff);
+    --accent-2: light-dark(#5ac8fa, #64d2ff);
+    --ok: light-dark(#34c759, #30d158);
+    --warn: light-dark(#ff9500, #ff9f0a);
+    --bad: light-dark(#ff3b30, #ff453a);
+    /* ガラスの色と光 */
+    --glass: light-dark(rgba(255, 255, 255, 0.55), rgba(58, 58, 60, 0.45));
+    --glass-strong: light-dark(rgba(255, 255, 255, 0.72), rgba(44, 44, 46, 0.62));
+    --glass-edge: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
+    --glass-rim: light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.35));
+    --shadow: light-dark(0 1px 2px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.4));
+    --shadow-lg: light-dark(0 18px 50px -12px rgba(0,0,0,.25), 0 18px 50px -10px rgba(0,0,0,.75));
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+
+  /*
+    画面の大きさ（設定の「表示の大きさ」）。Mac アプリでは画面全体が --ui-scale 倍に拡大されるが、
+    Mac の信号機ボタンは大きくならない。そこで、信号機ボタンにそろえている上の列だけは
+    「拡大したあとの実際の長さ」が変わらないように、値を --ui-scale で割っておく。
+    （実際の長さ = CSS の値 × --ui-scale。ブラウザでは --ui-scale は 1 のまま）
+    - 上の列: 高さ 56px、中心が上から 28px（信号機ボタンの中心と同じ）
+    - サイドバーを閉じたときのボタン: 左から 96px（信号機ボタンの右端 82px の右）
+    - サイドバーの一番上の行: 中心が上から 28px。拡大してボタンが大きくなったら行も高くする
+    - サイドバーのボタン: 左から 98px（サイドバーの左の余白 8px は拡大されるので、その分を引く）
+  */
+  :root {
+    --ui-scale: 1;
+    --head-h: calc(56px / var(--ui-scale));
+    --head-pad: calc(96px / var(--ui-scale));
+    --side-head-h: max(calc(40px / var(--ui-scale)), calc(32px + 4px / var(--ui-scale)));
+    --side-top: calc(28px / var(--ui-scale) - var(--side-head-h) / 2);
+    --side-pad: calc(98px / var(--ui-scale) - 8px);
+  }
+  /* Tauri ではサイドバーを薄くして、Mac 本物のすりガラス（vibrancy）を透かす */
+  html.tauri { --win: light-dark(rgba(236, 236, 240, 0.25), rgba(28, 28, 30, 0.3)); }
+
+  * { min-width: 0; }
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--side-solid);
+    color: var(--ink);
+    font: 15px/1.6 var(--font-sans);
+    letter-spacing: -0.005em;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  /* Tauri ではウィンドウの背景を透かして、サイドバーに Mac のすりガラスを出す */
+  html.tauri body { background: transparent; }
+  button, textarea, select, input { font: inherit; color: inherit; }
+  button { cursor: default; -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-panel: var(--panel);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-glass: var(--glass);
+  --color-accent-2: var(--accent-2);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Segoe UI", sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@layer components {
+  /* Liquid Glass 風：透けて、ぼけて、ふちに光が乗る */
+  .glass, .glass-strong, .glass-side {
+    backdrop-filter: blur(28px) saturate(190%);
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-edge),
+      inset 0 0 0 0.5px var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      0 8px 28px -10px rgba(0, 0, 0, .18);
+  }
+  .glass { background: var(--glass); }
+  .glass-strong { background: var(--glass-strong); }
+  /*
+    メニューや小さな窓。後ろの文字と重なっても読めるよう、ほとんど透かさない（Mac のメニューと同じくらい）。
+    入力欄の中から開くメニューは、入力欄のぼかしの内側にあるので後ろの会話をぼかせない。そのため透明度で読みやすさを保つ。
+  */
+  .glass-menu {
+    background: light-dark(rgba(250, 250, 252, 0.985), rgba(40, 40, 43, 0.975));
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-edge),
+      inset 0 0 0 0.5px var(--glass-edge),
+      0 0 0 0.5px var(--glass-rim),
+      0 18px 40px -12px rgba(0, 0, 0, .35);
+  }
+  .glass-side { background: var(--side); box-shadow: inset 0 1px 0 0 var(--glass-edge), inset 0 0 0 0.5px var(--glass-edge), 0 0 0 0.5px var(--glass-rim), 0 10px 30px -12px rgba(0,0,0,.22); }
+  /* ガラスの上の方に差す光。absolute などのクラスを付けた部品では、そちらの位置が優先される */
+  .sheen { position: relative; isolation: isolate; }
+  .sheen::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+    background: linear-gradient(180deg, light-dark(rgba(255,255,255,.55), rgba(255,255,255,.08)) 0%, transparent 45%); }
+
+  /* ウィンドウ全体のすりガラス（ブラウザでは壁紙を、Mac では本物の背景を透かす） */
+  .vibrant { background: var(--win); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); }
+
+  /* ブラウザで見るときだけ、Mac のデスクトップ風の壁紙を敷く */
+  .wallpaper {
+    background:
+      radial-gradient(60% 70% at 12% 20%, var(--wp1, light-dark(#8ec5ff, #1d4ed8)) 0%, transparent 60%),
+      radial-gradient(55% 60% at 88% 18%, var(--wp2, light-dark(#ffb3c7, #9d174d)) 0%, transparent 60%),
+      radial-gradient(70% 70% at 70% 95%, var(--wp3, light-dark(#ffd59e, #b45309)) 0%, transparent 60%),
+      radial-gradient(60% 60% at 15% 95%, var(--wp4, light-dark(#b9f3d4, #047857)) 0%, transparent 60%),
+      var(--wp-base, light-dark(#e9e4f5, #1a1530));
+    transition: background .6s ease;
+  }
+  .mac-window { border-radius: 16px; box-shadow: 0 0 0 0.5px rgba(0,0,0,.25), inset 0 0 0 0.5px rgba(255,255,255,.25), 0 30px 80px -20px rgba(0,0,0,.45), 0 10px 30px -10px rgba(0,0,0,.25); }
+
+  /* 上下のふちで中身がガラスの下にぼけて消える */
+  .edge-top { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); mask-image: linear-gradient(180deg, #000 40%, transparent); -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent); }
+  /* 3D プレビューの背景。上から光が当たったような明るさにして、モデルの影が見えるようにする */
+  .viewer-bg {
+    background:
+      radial-gradient(120% 85% at 50% 12%, light-dark(#ffffff, #3a3a3e) 0%, transparent 70%),
+      light-dark(#e9ebf0, #1f1f22);
+  }
+  /* レイアウトの調整中：変わるところを点線で囲み、幅を書く */
+  [data-layout] { position: relative; }
+  .layout-editing [data-layout] { outline: 2px dashed color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: -3px; border-radius: 20px; }
+  .layout-editing [data-layout]::after {
+    content: attr(data-label);
+    position: absolute; left: 50%; transform: translateX(-50%); z-index: 40;
+    pointer-events: none; white-space: nowrap;
+    background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 600; line-height: 1.6;
+    padding: 1px 10px; border-radius: 999px; box-shadow: 0 4px 12px -4px var(--accent);
+  }
+  .layout-editing [data-layout="chat"]::after { top: 46px; }
+  .layout-editing [data-layout="side"]::after { bottom: 74px; }
+  /* 調整の板（LayoutEditor）の上に入力欄が見えるよう、持ち上げる */
+  [data-composer-dock] { transition: padding-bottom .35s cubic-bezier(.2,.8,.2,1); }
+  .layout-editing [data-composer-dock] { padding-bottom: 236px !important; }
+  /* 左のタブと会話の間のつまみ。マウスを乗せると線が出る */
+  .side-handle::after {
+    content: ""; position: absolute; top: 14px; bottom: 14px; left: 50%; width: 2px; transform: translateX(-50%);
+    border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .15s;
+  }
+  .side-handle:hover::after, .side-handle[data-active]::after, .side-handle:focus-visible::after { opacity: .55; }
+  .drag { -webkit-app-region: drag; }
+  .no-drag { -webkit-app-region: no-drag; }
+  .scroll-soft { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+
+  /* 文字がふわっと出てくる（ストリーミング） */
+  @keyframes tok { from { opacity: 0; filter: blur(3px); } }
+  .tok { animation: tok .45s cubic-bezier(.2,.8,.2,1) both; }
+
+  /* 返答中の黒い点 */
+  @keyframes breathe { 0%,100% { transform: scale(.8); opacity: .75; } 50% { transform: scale(1); opacity: 1; } }
+  .stream-dot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.05em; border-radius: 999px; background: var(--accent); animation: breathe 1.1s ease-in-out infinite; }
+
+  /* 考え中の文字に光が流れる */
+  @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+  .shimmer {
+    background: linear-gradient(100deg, var(--mute) 35%, var(--ink) 50%, var(--mute) 65%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer 2s linear infinite;
+  }
+
+  /* 考え中の玉 */
+  @keyframes orb { 0%,100% { transform: scale(.85); } 50% { transform: scale(1.08); } }
+  @keyframes orb-spin { to { transform: rotate(360deg); } }
+  .orb { position: relative; border-radius: 999px; animation: orb 1.6s ease-in-out infinite; }
+  .orb::before { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: conic-gradient(from 0deg, #0071e3, #5ac8fa, #af52de, #ff375f, #ff9f0a, #0071e3);
+    filter: blur(1px); animation: orb-spin 2.4s linear infinite; }
+  .orb::after { content: ""; position: absolute; inset: 22%; border-radius: inherit; background: var(--bg); opacity: .85; }
+
+  /* 計画の「実行中」の回転マーク（Tailwind の ring と名前がぶつからないよう spinner にしている） */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner { width: 14px; height: 14px; border-radius: 999px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+
+  /* 許可カードのふちがゆっくり光る */
+  @keyframes glow {
+    0%,100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent), var(--shadow-lg); }
+    50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 80%, transparent), 0 0 0 7px color-mix(in srgb, var(--accent) 14%, transparent), var(--shadow-lg); }
+  }
+  .glow { animation: glow 2.2s ease-in-out infinite; }
+
+  /*
+    コードの表示（CodeBlock.tsx）。affectUI の Code Block（MIT）の見た目を、このアプリの色に置き換えたもの。
+    薄いトレーの上に白いカードを置き、見出しにファイル名とコピーボタン。色は light-dark() でライト/ダーク両方に合わせる。
+  */
+  .ui-code {
+    --ui-code-tray: var(--hover);
+    --ui-code-bg: var(--bg);
+    --ui-code-line: var(--line);
+    --ui-code-wash: var(--active);
+    --ui-code-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --ui-code-r: 14px;
+    --ui-code-pad: 3px;
+    --ui-code-com: light-dark(#9a9a9a, #6e6e75);
+    --ui-code-str: light-dark(#0b8576, #4fc3b4);
+    --ui-code-kw: light-dark(#8a35d6, #cfaef5);
+    --ui-code-num: light-dark(#b25e00, #f2a15c);
+    --ui-code-fn: light-dark(#1f63c9, #7cb4ff);
+    --ui-code-key: var(--ink);
+    --ui-code-var: light-dark(#1f63c9, #7cb4ff);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    padding: var(--ui-code-pad);
+    border-radius: var(--ui-code-r);
+    background: var(--ui-code-tray);
+    color: var(--ink);
+    font-size: 13.5px;
+    line-height: 20px;
+  }
+  .ui-code__head { display: flex; flex: none; align-items: center; gap: 8px; height: 30px; padding: 0 3px 0 11px; }
+  .ui-code__label { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--mute); white-space: nowrap; text-overflow: ellipsis; }
+  .ui-code__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ui-code__copy {
+    all: unset;
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    color: var(--mute);
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .ui-code__copy svg { position: absolute; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: opacity 200ms ease, transform 320ms var(--ui-code-ease), filter 200ms ease; }
+  .ui-code__copy .ui-code__copy-done { opacity: 0; transform: scale(0.6); filter: blur(2px); stroke-width: 1.7; }
+  .ui-code__copy[data-copied] { color: var(--ok); }
+  .ui-code__copy[data-copied] .ui-code__copy-icon { opacity: 0; transform: scale(0.6); filter: blur(2px); }
+  .ui-code__copy[data-copied] .ui-code__copy-done { opacity: 1; transform: none; filter: none; }
+  .ui-code__copy:hover { background: var(--ui-code-wash); color: var(--ink); }
+  .ui-code__copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ui-code__scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    border-radius: calc(var(--ui-code-r) - var(--ui-code-pad));
+    background: var(--ui-code-bg);
+    box-shadow: 0 0 0 0.5px var(--ui-code-line), 0 1px 2px rgba(0, 0, 0, 0.04);
+    scrollbar-width: thin;
+    scrollbar-color: var(--faint) transparent;
+  }
+  .ui-code__scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .ui-code__pre { margin: 0; padding: 11px 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; color: var(--ink); tab-size: 2; text-align: left; }
+  .ui-code__code { display: block; width: max-content; min-width: 100%; font: inherit; }
+  .ui-code[data-wrap] .ui-code__code { width: auto; }
+  .ui-code__line { display: flex; min-height: 20px; padding: 0 14px; }
+  .ui-code__text { flex: 1 0 auto; white-space: pre; }
+  .ui-code[data-wrap] .ui-code__text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ui-code[data-numbers] .ui-code__line { padding-left: 0; }
+  .ui-code__ln { position: sticky; left: 0; z-index: 1; flex: none; min-width: calc(var(--ui-code-digits, 2) * 1ch + 28px); padding: 0 12px 0 16px; background: var(--ui-code-bg); color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
+  .ui-code__t-com { color: var(--ui-code-com); }
+  .ui-code__t-str { color: var(--ui-code-str); }
+  .ui-code__t-kw { color: var(--ui-code-kw); }
+  .ui-code__t-num, .ui-code__t-lit { color: var(--ui-code-num); }
+  .ui-code__t-fn { color: var(--ui-code-fn); }
+  .ui-code__t-key { color: var(--ui-code-key); }
+  .ui-code__t-var { color: var(--ui-code-var); }
+
+  /*
+    最初の画面のイラスト（AgentOrbit.tsx）。affectUI の Model Orbit（MIT）の見た目を、このアプリの色に置き換えたもの。
+    光の線・真ん中のドット・走る光はアクセントカラーに合わせて変わる。
+  */
+  .ui-mor {
+    --ui-mor-ink: var(--ink);
+    --ui-mor-chip: light-dark(#ffffff, #2c2c2e);
+    --ui-mor-halo: var(--line);
+    --ui-mor-band: color-mix(in srgb, var(--ink) 5%, transparent);
+    --ui-mor-agent: var(--accent);
+    --ui-mor-tip: light-dark(rgba(28, 28, 30, 0.9), rgba(245, 245, 247, 0.95));
+    --ui-mor-tip-ink: light-dark(#ffffff, #1d1d1f);
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    touch-action: pan-y;
+    user-select: none;
+    cursor: grab;
+  }
+  .ui-mor[data-dragging] { cursor: grabbing; }
+  .ui-mor-art { display: block; width: 100%; height: 100%; overflow: visible; }
+  .ui-mor-tip {
+    position: absolute;
+    z-index: 1;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--ui-mor-tip);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--ui-mor-tip-ink);
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 6px));
+    animation: ui-mor-tip 140ms ease-out both;
+  }
+  @keyframes ui-mor-tip { from { opacity: 0; transform: translate(-50%, calc(-100% - 2px)); } }
+  .ui-mor-ink { fill: var(--ui-mor-ink); }
+  .ui-mor-pixel { fill: var(--ui-mor-agent); }
+  .ui-mor-band-far { stop-color: var(--ui-mor-band); stop-opacity: 0.35; }
+  .ui-mor-band-near { stop-color: var(--ui-mor-band); stop-opacity: 1; }
+  .ui-mor-glow-in { stop-color: var(--ui-mor-agent); stop-opacity: 0.16; }
+  .ui-mor-glow-out { stop-color: var(--ui-mor-agent); stop-opacity: 0; }
+  .ui-mor-ripple { fill: none; stroke: var(--ui-mor-agent); stroke-opacity: 0.18; stroke-width: 1; }
+  .ui-mor-beam-from { stop-color: var(--ui-mor-agent); stop-opacity: 0.08; }
+  .ui-mor-beam-to { stop-color: var(--ui-mor-agent); stop-opacity: 0.7; }
+  .ui-mor-spark-from { stop-color: var(--ui-mor-agent); stop-opacity: 0; }
+  .ui-mor-spark-to { stop-color: var(--ui-mor-agent); stop-opacity: 1; }
+  .ui-mor-beam { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+  .ui-mor-beam-glow { fill: none; stroke-width: 7; stroke-linecap: round; opacity: 0.12; }
+  .ui-mor-spark { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+  .ui-mor-chip { fill: var(--ui-mor-chip); }
+  .ui-mor-tile { stroke: var(--ui-mor-halo); stroke-width: 1; }
+  .ui-mor-halo { fill: none; stroke: var(--ui-mor-halo); stroke-width: 1; }
+  .ui-mor-shadow { flood-color: #000; }
+
+  /*
+    設定のスライダー。Mac の白いつまみに、選んだところまでアクセントカラーが入る。
+    つまみの直径（--knob）を決めておき、目盛りの文字をつまみの止まる位置にぴったり置く（SettingsDialog.tsx）。
+    --t は 0〜1（左端〜右端）で、色の入る長さに使う。
+  */
+  .range {
+    --knob: 22px;
+    --t: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    height: var(--knob);
+    background: transparent;
+    outline: none;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--accent) calc(var(--knob) / 2 + (100% - var(--knob)) * var(--t)), color-mix(in srgb, var(--ink) 14%, transparent) 0);
+  }
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: var(--knob);
+    height: var(--knob);
+    margin-top: calc(3px - var(--knob) / 2);
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, .14), 0 1px 2px rgba(0, 0, 0, .18), 0 3px 8px -2px rgba(0, 0, 0, .22);
+    transition: transform .15s ease;
+  }
+  .range:active::-webkit-slider-thumb { transform: scale(1.08); }
+  .range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), 0 1px 2px rgba(0, 0, 0, .18); }
+  .range::-moz-range-track { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+  .range::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--accent); }
+  .range::-moz-range-thumb { width: var(--knob); height: var(--knob); border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, .14), 0 1px 2px rgba(0, 0, 0, .18), 0 3px 8px -2px rgba(0, 0, 0, .22); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tok, .stream-dot, .shimmer, .orb, .orb::before, .spinner, .glow { animation: none !important; }
+    .shimmer { color: var(--mute); background: none; }
+  }
+}
+
+/*
+  PDF で保存するときの見た目（src/components/agent/PrintView.tsx）。
+  画面には出さず、印刷（PDF への保存）のときだけ、アプリの画面の代わりに出す
+*/
+@media screen {
+  #print-root { display: none !important; }
+}
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > #root { display: none !important; }
+  #print-root {
+    display: block; color-scheme: light; color: #1d1d1f; background: #fff;
+    font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; font-size: 10.5pt; line-height: 1.7;
+  }
+  .print-head { border-bottom: 1px solid #d2d2d7; padding-bottom: 8pt; margin-bottom: 14pt; }
+  .print-head h1 { font-size: 17pt; font-weight: 700; line-height: 1.35; margin: 0 0 2pt; }
+  .print-head p { color: #6e6e73; font-size: 8.5pt; margin: 0; }
+  .print-q, .print-a { margin: 0 0 14pt; }
+  .print-who { font-size: 8.5pt; font-weight: 700; color: #6e6e73; margin: 0 0 3pt; }
+  .print-q { background: #f2f2f7; border-radius: 8pt; padding: 7pt 10pt; break-inside: avoid; }
+  .print-q-text { white-space: pre-wrap; margin: 0; }
+  .print-note { color: #6e6e73; font-size: 9pt; margin: 2pt 0; }
+  .print-md { font-size: 10.5pt; line-height: 1.7; overflow-wrap: anywhere; }
+  .print-md > * + * { margin-top: 6pt; }
+  .print-md h1, .print-md h2, .print-md h3, .print-md h4 { font-size: 12.5pt !important; break-after: avoid; }
+  .print-md div { overflow: visible !important; box-shadow: none !important; }
+  .print-md table { border-collapse: collapse; width: 100%; font-size: 9.5pt !important; break-inside: avoid; }
+  .print-md th, .print-md td { border: 1px solid #d2d2d7 !important; padding: 3pt 6pt !important; }
+  .print-md blockquote { backdrop-filter: none !important; background: #f5f5f7 !important; box-shadow: none !important; color: #3a3a3c !important; }
+  .print-md .katex-display { margin: 6pt 0; overflow: visible; }
+  .print-code {
+    background: #f5f5f7; border: 1px solid #e5e5ea; border-radius: 6pt; padding: 7pt 9pt; margin: 0;
+    white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; font-size: 8.5pt; line-height: 1.5;
+  }
+  .print-plan { list-style: none; padding: 0; margin: 4pt 0; font-size: 9.5pt; }
+}
