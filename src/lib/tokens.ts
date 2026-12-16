@@ -2,6 +2,7 @@
 // 本物のモデルは文字を「トークン」に区切って数える。ここではおおよその数で、
 // 日本語は1文字 ≒ 1トークン、英数字は4文字 ≒ 1トークンとみなす。
 // 本物の AI につないだら、AI から届く実際の使用量（ACP の usage_update など）に置き換える。
+import { flatParts } from "./parts";
 import type { Message, ToolContent } from "./types";
 
 const WIDE = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
@@ -23,7 +24,7 @@ export function conversationUsage(messages: Message[]): Usage {
   let chat = 0, tools = 0;
   for (const m of messages) {
     if (m.role === "user") { chat += estimateTokens(m.text) + 4; continue; }
-    for (const p of m.parts) {
+    for (const p of flatParts(m.parts)) {
       if (p.kind === "text") chat += estimateTokens(p.text);
       else if (p.kind === "tool") tools += estimateTokens(JSON.stringify(p.call.args) + (p.call.result ?? "") + (p.call.content ?? []).map(contentText).join("\n")) + 12;
       else if (p.kind === "approval") tools += estimateTokens(p.approval.title + p.approval.detail);

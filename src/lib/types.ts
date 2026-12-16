@@ -51,7 +51,12 @@ export type Part =
   | { kind: "plan"; id: string; steps: PlanStep[] }
   | { kind: "tool"; id: string; call: ToolCall }
   | { kind: "approval"; id: string; approval: Approval }
-  | { kind: "text"; id: string; text: string; streaming: boolean };
+  | { kind: "text"; id: string; text: string; streaming: boolean }
+  /** チームで動かすとき、司令塔やサブエージェント1人分の作業。中に、その AI の考え中・ツール・許可カード・答えが入る */
+  | { kind: "delegate"; id: string; role: "lead" | "sub"; name: string; provider: string; title: string; task?: string; status: DelegateStatus; /** 「起動しています…」などの短い知らせ */ note?: string; error?: string; parts: Part[] };
+
+/** waiting=順番待ち / running=作業中 / done=終わった / error=失敗 / stopped=止めた */
+export type DelegateStatus = "waiting" | "running" | "done" | "error" | "stopped";
 
 /** 会話に添えたフォルダやファイル（Mac の中の場所） */
 export type Attachment = { path: string; name: string; kind: "folder" | "file" };
@@ -84,7 +89,16 @@ export type Model = {
   agent?: AgentKind;
   /** API キーで使う AI のとき */
   api?: ApiKind;
+  /** 司令塔とサブエージェントで分担する「チーム」のとき */
+  team?: boolean;
 };
+
+/**
+ * チームの席（司令塔か、サブエージェント1人分）。provider は Model の id（claude・codex・deepseek-flash など）。
+ * 同じ AI を何度置いてもよい。席ごとに id が違うので、それぞれ別の会話（セッション）として動く
+ */
+export type TeamSlot = { id: string; provider: string; /** 役割のメモ（任意）。司令塔が分担を決めるときに読む */ role?: string };
+export type TeamConfig = { lead: TeamSlot | null; subs: TeamSlot[]; /** サブを同時に動かすか（false なら1人ずつ順番に） */ parallel: boolean };
 
 // エージェントから画面への知らせ
 export type AgentEvent =
@@ -100,7 +114,11 @@ export type AgentEvent =
   | { type: "step"; id: string; status: StepStatus }
   | { type: "tool"; call: ToolCall }
   | { type: "text"; delta: string }
-  | { type: "text-end" };
+  | { type: "text-end" }
+  /** チームの作業カードを作る・変える（同じ id ならあとから来た値で上書き） */
+  | { type: "delegate"; id: string; role?: "lead" | "sub"; name?: string; provider?: string; title?: string; task?: string; status?: DelegateStatus; error?: string }
+  /** 作業カードの中への知らせ */
+  | { type: "delegate-event"; id: string; event: AgentEvent };
 
 export type AgentContext = {
   /** どの会話か（本物の AI は会話ごとにセッションを分ける） */
@@ -111,7 +129,8 @@ export type AgentContext = {
   attachments?: Attachment[];
   emit: (e: AgentEvent) => void;
   // 画面に承認カードを出し、押されるまで待つ。"once" / "always" = 許可、false = やめる
-  requestApproval: (a: Omit<Approval, "id" | "state">) => Promise<ApprovalAnswer>;
+  // scope に作業カードの id を渡すと、そのカードの中に出す（チームのサブエージェント用）
+  requestApproval: (a: Omit<Approval, "id" | "state">, scope?: string) => Promise<ApprovalAnswer>;
   signal: AbortSignal;
 };
 

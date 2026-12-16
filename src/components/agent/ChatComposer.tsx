@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, File, FilePlus2, Folder, FolderPlus, Mic, Plus, X } from "lucide-react";
+import { ArrowUp, File, FilePlus2, Folder, FolderPlus, Mic, Plus, Users, X } from "lucide-react";
 import type { AgentKind, Attachment, Model, Usage as RealUsage } from "../../lib/types";
 import type { Usage } from "../../lib/tokens";
 import { useSettings } from "../../lib/settings";
@@ -15,10 +15,11 @@ import { MenuItem, Popover } from "./Popover";
 import { ModeSwitch } from "./ModeSwitch";
 import { AgentModelPicker } from "./AgentModelPicker";
 import { DeepSeekEffortPicker } from "./DeepSeekEffortPicker";
+import { ProviderBadge } from "./ProviderBadge";
 
 // 丸い入力欄。下の列は「＋（添付）・AI の選択・モデル・任せる範囲・コンテキストメーター」と「音声・送る」。
 // 送るキーは設定で選べる（Enter か ⌘ + Enter）。日本語の変換中の Enter では送らない
-export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, onModelChange, usage, realUsage, attachments, onAttach, onRemoveAttachment, agent }: {
+export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, onModelChange, usage, realUsage, attachments, onAttach, onRemoveAttachment, agent, team, onOpenTeam }: {
   busy: boolean;
   onSend: (t: string) => void;
   onStop: () => void;
@@ -35,6 +36,10 @@ export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, o
   onRemoveAttachment: (path: string) => void;
   /** Claude Code・Codex を選んでいるとき（モデルと任せる範囲を出す） */
   agent?: AgentKind;
+  /** チームを選んでいるとき（司令塔の AI・サブの人数・ファイルを扱える AI がいるか） */
+  team?: { lead?: string; subs: number; hasAgent: boolean };
+  /** チームの編成を開く */
+  onOpenTeam?: () => void;
 }) {
   const [text, setText] = useState("");
   const [focus, setFocus] = useState(false);
@@ -131,7 +136,15 @@ export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, o
         <ModelPicker models={models} value={model} onChange={onModelChange} />
         {agent && <AgentModelPicker kind={agent} />}
         {!agent && models.find((m) => m.id === model)?.api === "deepseek" && <DeepSeekEffortPicker />}
-        {agent && <ModeSwitch />}
+        {team && (
+          <Tooltip label="チームの編成" side="top">
+            <button type="button" onClick={onOpenTeam} aria-label={`チームの編成（サブ ${team.subs} 人）`} className="flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2 text-[13px] font-medium text-mute transition-colors hover:bg-hover hover:text-ink">
+              {team.lead ? <ProviderBadge provider={team.lead} size={20} /> : <Users className="size-4" />}
+              <span className="whitespace-nowrap @max-[460px]:hidden">サブ {team.subs}</span>
+            </button>
+          </Tooltip>
+        )}
+        {(agent || team?.hasAgent) && <ModeSwitch />}
         <ContextMeter usage={usage} limit={limit} real={realUsage} />
         <span className="flex-1" />
         {/* 入力欄がとても狭いとき（小さなウィンドウで大きな表示にしたときなど）は、まだ使えない音声入力を隠す */}

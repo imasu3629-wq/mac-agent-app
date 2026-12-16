@@ -8,12 +8,8 @@ import { Sidebar } from "./components/agent/Sidebar";
 import { ChatComposer } from "./components/agent/ChatComposer";
 import { TrafficLights } from "./components/agent/TrafficLights";
 import { SettingsDialog } from "./components/agent/SettingsDialog";
-import { ThinkingLoader } from "./components/agent/ThinkingLoader";
-import { AgentPlan } from "./components/agent/AgentPlan";
-import { ToolCallCard } from "./components/agent/ToolCallCard";
-import { ToolGroup } from "./components/agent/ToolGroup";
-import { ApprovalCard } from "./components/agent/ApprovalCard";
-import { ResponseStream } from "./components/agent/ResponseStream";
+import { Fade, PartList } from "./components/agent/PartList";
+import { TeamEditor } from "./components/agent/TeamEditor";
 import { AgentOrbit } from "./components/agent/AgentOrbit";
 import { Toaster } from "./components/agent/Toaster";
 import { Tooltip } from "./components/agent/Tooltip";
@@ -25,7 +21,10 @@ import { isModelPath, openModelPath } from "./lib/preview";
 import { addProject, folderName as baseName, projectOf, removeProject, useProjects } from "./lib/projects";
 import { exportPdf } from "./lib/pdf";
 import { provider } from "./lib/provider";
-import type { AgentEvent, ApprovalAnswer, Attachment, Conversation, Message, Part, ToolCall, ToolKind } from "./lib/types";
+import type { AgentEvent, ApprovalAnswer, Attachment, Conversation, Message, Part } from "./lib/types";
+import { addApproval, applyEvent, mapDeep, settleParts } from "./lib/parts";
+import { baseModel } from "./lib/models";
+import { slotNames } from "./lib/team";
 import { cn, uid } from "./lib/utils";
 import { ease, soft, spring } from "./lib/motion";
 import { MOD, isTauri } from "./lib/env";
@@ -84,46 +83,6 @@ function useMedia(q: string, fallback = true) {
   return v;
 }
 
-/*
- * 続けて行った「読む・探す・開く・考える」ツールは1行（ToolGroup）にまとめる。
- * ファイルの書き換え・コマンド・削除・移動は、変更点や結果を見せたいので1つずつ出す。
- */
-type RenderItem = { type: "part"; part: Part } | { type: "group"; id: string; calls: ToolCall[] };
-const LOUD = new Set<ToolKind>(["edit", "execute", "delete", "move"]);
-const isQuiet = (p: Part): p is Extract<Part, { kind: "tool" }> =>
-  p.kind === "tool" && !LOUD.has(p.call.kind as ToolKind) && !p.call.content?.some((c) => c.type !== "text");
-
-function groupParts(parts: Part[]): RenderItem[] {
-  const out: RenderItem[] = [];
-  let run: Extract<Part, { kind: "tool" }>[] = [];
-  const flush = () => {
-    // 最初の1つと同じ key にして、2つ目が来たときに1行へなめらかにまとまるようにする
-    if (run.length >= 2) out.push({ type: "group", id: run[0].id, calls: run.map((p) => p.call) });
-    else run.forEach((p) => out.push({ type: "part", part: p }));
-    run = [];
-  };
-  for (const p of parts) {
-    if (isQuiet(p)) run.push(p);
-    else { flush(); out.push({ type: "part", part: p }); }
-  }
-  flush();
-  return out;
-}
-
-function Fade({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <motion.div
-      layout="position"
-      initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-      transition={{ ...soft, filter: { duration: 0.35 } }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 function MessageActions({ text, onRetry, onPdf }: { text: string; onRetry: () => void; onPdf: () => void }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -168,20 +127,34 @@ export default function App() {
     setModelState(id);
     updateSettings({ model: id });
     // キーがまだなら、登録する場所へ案内する
-    if (provider.models.find((m) => m.id === id)?.api === "deepseek" && getDeepSeekKey() === null) {
+    const picked = provider.models.find((m) => m.id === id);
+    const team = getSettings().team;
+    const usesDeepSeek = picked?.api === "deepseek" || (picked?.team && [team.lead, ...team.subs].some((s) => baseModel(s?.provider)?.api === "deepseek"));
+    if (usesDeepSeek && getDeepSeekKey() === null) {
       notify({ kind: "info", title: "DeepSeek の API キーが未登録です", detail: "設定の「API キー」で登録すると使えます。", action: { label: "設定を開く", run: () => setSettingsOpen(true) } });
     }
   };
   const settings = useSettings();
   const deepseekKey = useDeepSeekKey();
-  // キーが未登録なら、メニューの説明でそう知らせる
+  const team = settings.team;
+  const teamNames = useMemo(() => slotNames(team), [team]);
+  const leadModel = baseModel(team.lead?.provider);
+  const leadName = team.lead ? teamNames.get(team.lead.id) ?? leadModel?.name ?? "" : "";
+  // キーが未登録なら、メニューの説明でそう知らせる。チームは、いまの編成を説明に出す
   const models = useMemo(
-    () => provider.models.map((m) => (m.api === "deepseek" && deepseekKey === null ? { ...m, note: "API キーが未登録です（設定で登録）" } : m)),
-    [deepseekKey],
+    () => provider.models.map((m) =>
+      m.api === "deepseek" && deepseekKey === null ? { ...m, note: "API キーが未登録です（設定で登録）" }
+      : m.team ? { ...m, contextWindow: leadModel?.contextWindow ?? m.contextWindow, note: team.lead ? `司令塔 ${leadName}・サブ ${team.subs.length} 人` : "司令塔が未設定です（設定の「チーム」で置く）" }
+      : m),
+    [deepseekKey, team, leadModel, leadName],
   );
-  const current = provider.models.find((m) => m.id === model) ?? provider.models[0];
+  const current = models.find((m) => m.id === model) ?? models[0];
+  const isTeam = !!current.team;
+  // チームのとき、ファイルを扱える AI（Claude Code・Codex）が1人でもいるか
+  const teamHasAgent = isTeam && [team.lead, ...team.subs].some((s) => !!baseModel(s?.provider)?.agent);
   const agentName = current.agent ? AGENT_NAMES[current.agent] : null;
   const apiName = current.api === "deepseek" ? DEEPSEEK_NAME : null;
+  const [teamOpen, setTeamOpen] = useState(false);
   const projects = useProjects();
   const [busy, setBusy] = useState(false);
   const wide = useMedia("(min-width: 768px)");
@@ -216,7 +189,7 @@ export default function App() {
   const sideW = settings.sideWidth;
   // コンテキストメーター用：この会話で使った量の目安。本物の AI からは実際の値が届く
   const usage = useMemo(() => conversationUsage(active.messages), [active.messages]);
-  const realUsage = current.agent || current.api ? active.usage : undefined;
+  const realUsage = current.agent || current.api || current.team ? active.usage : undefined;
 
   useEffect(() => { try { localStorage.setItem(STORE, JSON.stringify(convs)); } catch { /* 無視 */ } }, [convs]);
   useEffect(() => { try { localStorage.setItem(SIDE, sideOpen ? "1" : "0"); } catch { /* 無視 */ } }, [sideOpen]);
@@ -271,51 +244,18 @@ export default function App() {
       }
       if (e.type === "usage") { updateConv(cid, (c) => ({ ...c, usage: { used: e.used, size: e.size } })); return; }
       if (e.type === "notice") { notify({ kind: e.kind, title: e.title, detail: e.detail }); return; }
-      updateParts(cid, mid, (parts) => {
-        switch (e.type) {
-          case "thinking":
-            return [...parts, { kind: "thinking", id: uid(), label: e.label, done: false }];
-          case "thinking-done":
-            return parts.map((p) => (p.kind === "thinking" && !p.done ? { ...p, done: true, ms: e.ms } : p));
-          case "plan": {
-            const steps = e.steps.map((s) => ({ ...s, status: s.status ?? ("pending" as const) }));
-            return parts.some((p) => p.kind === "plan")
-              ? parts.map((p) => (p.kind === "plan" ? { ...p, steps } : p))
-              : [...parts, { kind: "plan", id: uid(), steps }];
-          }
-          case "thinking-text": {
-            const i = parts.map((p) => p.kind === "thinking" && !p.done).lastIndexOf(true);
-            if (i < 0) return parts;
-            const t = parts[i] as Extract<Part, { kind: "thinking" }>;
-            return [...parts.slice(0, i), { ...t, text: (t.text ?? "") + e.delta }, ...parts.slice(i + 1)];
-          }
-          case "step":
-            return parts.map((p) => (p.kind === "plan" ? { ...p, steps: p.steps.map((s) => (s.id === e.id ? { ...s, status: e.status } : s)) } : p));
-          case "tool": {
-            const has = parts.some((p) => p.kind === "tool" && p.call.id === e.call.id);
-            return has
-              ? parts.map((p) => (p.kind === "tool" && p.call.id === e.call.id ? { ...p, call: e.call } : p))
-              : [...parts, { kind: "tool", id: e.call.id, call: e.call }];
-          }
-          case "text": {
-            const last = parts[parts.length - 1];
-            if (last?.kind === "text" && last.streaming) return [...parts.slice(0, -1), { ...last, text: last.text + e.delta }];
-            return [...parts, { kind: "text", id: uid(), text: e.delta, streaming: true }];
-          }
-          case "text-end":
-            return parts.map((p) => (p.kind === "text" ? { ...p, streaming: false } : p));
-        }
-      });
+      updateParts(cid, mid, (parts) => applyEvent(parts, e));
     };
 
-    const requestApproval: Parameters<typeof provider.run>[3]["requestApproval"] = (a) =>
+    // scope があれば、チームの作業カードの中に許可カードを出す
+    const requestApproval: Parameters<typeof provider.run>[3]["requestApproval"] = (a, scope) =>
       new Promise((resolve, reject) => {
         const id = uid();
-        updateParts(cid, mid, (parts) => [...parts, { kind: "approval", id, approval: { ...a, id, state: "waiting" } }]);
+        updateParts(cid, mid, (parts) => addApproval(parts, { ...a, id, state: "waiting" }, scope));
         approvals.current.set(id, (answer) => {
           approvals.current.delete(id);
           const state = answer === "always" ? "always" : answer ? "approved" : "denied";
-          updateParts(cid, mid, (parts) => parts.map((p) => (p.kind === "approval" && p.id === id ? { ...p, approval: { ...p.approval, state } } : p)));
+          updateParts(cid, mid, (parts) => mapDeep(parts, (p) => (p.kind === "approval" && p.id === id ? { ...p, approval: { ...p.approval, state } } : p)));
           resolve(answer);
         });
         ac.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
@@ -336,13 +276,7 @@ export default function App() {
                 ...m,
                 stopped,
                 parts: [
-                  ...m.parts.map((p): Part =>
-                    p.kind === "text" ? { ...p, streaming: false }
-                    : p.kind === "thinking" ? { ...p, done: true, ms: p.ms ?? 0 }
-                    : p.kind === "approval" && p.approval.state === "waiting" ? { ...p, approval: { ...p.approval, state: "denied" } }
-                    : p.kind === "tool" && p.call.status === "running" ? { ...p, call: { ...p.call, status: "error", result: "止めました" } }
-                    : p.kind === "plan" ? { ...p, steps: p.steps.map((s) => (s.status === "running" || s.status === "pending" ? { ...s, status: "skipped" } : s)) }
-                    : p),
+                  ...settleParts(m.parts, stopped),
                   ...(stopped ? [] : [{ kind: "text" as const, id: uid(), text: `エラーが起きました: ${reason}`, streaming: false }]),
                 ],
               }
@@ -546,7 +480,7 @@ export default function App() {
       onOpenSettings={() => setSettingsOpen(true)}
       framed={framed && wide}
       width={wide ? sideW - 16 : Math.min(sideW - 16, 320)}
-      status={agentName ? `${agentName} で作業中` : apiName ? `${apiName} で会話中` : ""}
+      status={isTeam ? `チーム（司令塔 ${leadName || "未設定"}）` : agentName ? `${agentName} で作業中` : apiName ? `${apiName} で会話中` : ""}
     />
   );
   const composer = (autoFocus?: boolean) => (
@@ -564,6 +498,8 @@ export default function App() {
       onAttach={(k) => void attach(k)}
       onRemoveAttachment={(path) => setAttachments((cur) => cur.filter((a) => a.path !== path))}
       agent={current.agent}
+      team={isTeam ? { lead: team.lead?.provider, subs: team.subs.length, hasAgent: teamHasAgent } : undefined}
+      onOpenTeam={() => setTeamOpen(true)}
     />
   );
 
@@ -701,7 +637,7 @@ export default function App() {
                   {composer(wide)}
                 </motion.div>
                 <div className="relative mt-4 flex max-w-[calc(var(--chat-w)-40px)] flex-wrap justify-center gap-2">
-                  {(current.agent ? AGENT_SUGGESTIONS : CHAT_SUGGESTIONS).map(({ text, Icon }, i) => (
+                  {(current.agent || teamHasAgent ? AGENT_SUGGESTIONS : CHAT_SUGGESTIONS).map(({ text, Icon }, i) => (
                     <motion.button
                       key={text}
                       type="button"
@@ -754,19 +690,7 @@ export default function App() {
                               {m.status && <span className="shimmer text-[14px] font-medium">{m.status}</span>}
                             </Fade>
                           )}
-                          {groupParts(m.parts).map((it) =>
-                            it.type === "group" ? (
-                              <Fade key={it.id}><ToolGroup calls={it.calls} /></Fade>
-                            ) : (
-                              <Fade key={it.part.id}>
-                                {it.part.kind === "thinking" && <ThinkingLoader label={it.part.label} done={it.part.done} ms={it.part.ms} text={it.part.text} />}
-                                {it.part.kind === "plan" && <AgentPlan steps={it.part.steps} />}
-                                {it.part.kind === "tool" && <ToolCallCard call={it.part.call} />}
-                                {it.part.kind === "approval" && <ApprovalCard approval={it.part.approval} onAnswer={(a) => approvals.current.get(it.part.id)?.(a)} />}
-                                {it.part.kind === "text" && <ResponseStream text={it.part.text} streaming={it.part.streaming} />}
-                              </Fade>
-                            ),
-                          )}
+                          <PartList parts={m.parts} onAnswer={(id, a) => approvals.current.get(id)?.(a)} />
                           {m.stopped && <Fade><p className="text-[13.5px] text-mute">途中で止めました。</p></Fade>}
                           {!sample && <ModelFiles message={m} ready={!(busy && idx === shown.length - 1)} autoOpen={m.id === justFinished} />}
                           {!sample && !(busy && idx === shown.length - 1) && m.parts.some((p) => p.kind === "text") && (
@@ -804,7 +728,11 @@ export default function App() {
                       {composer()}
                     </motion.div>
                     <p className="mt-1.5 truncate text-center text-[11.5px] text-mute" title={project?.path ?? (settings.cwd || undefined)}>
-                      {agentName
+                      {isTeam
+                        ? team.lead
+                          ? `チーム：司令塔の ${leadName} が計画し、${team.subs.length ? `サブ ${team.subs.length} 人（${team.subs.map((x) => teamNames.get(x.id)).join("・")}）に${team.parallel ? "同時に" : "順番に"}任せます。` : "ひとりで答えます（サブはまだいません）。"}${teamHasAgent ? `ファイルの作業は${project ? "プロジェクト" : ""}「${workFolder}」フォルダで行います。` : ""}`
+                          : "チームの司令塔が決まっていません。入力欄のチームのボタンから編成してください。"
+                        : agentName
                         ? `${agentName} が${project ? "プロジェクト" : ""}「${workFolder}」フォルダで作業します。${AGENT_MODES.find((x) => x.id === settings.agentMode)?.note ?? ""}`
                         : `${apiName ?? "AI"} と会話します（ファイルは開きません。添えたフォルダは中身を読んで渡します）。使った分は ${apiName ?? "AI"} の残高から引かれます。`}
                     </p>
@@ -830,7 +758,8 @@ export default function App() {
         </AnimatePresence>
         <LayoutEditor open={layoutOpen} onClose={() => setLayoutOpen(false)} />
         <Toaster />
-        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onCustomizeLayout={() => { setSettingsOpen(false); setLayoutOpen(true); }} />
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onCustomizeLayout={() => { setSettingsOpen(false); setLayoutOpen(true); }} onOpenTeam={() => { setSettingsOpen(false); setTeamOpen(true); }} />
+        <TeamEditor open={teamOpen} onClose={() => setTeamOpen(false)} using={isTeam} onUse={() => { setModel("team"); setTeamOpen(false); }} />
         <PrintView />
       </motion.div>
       </div>

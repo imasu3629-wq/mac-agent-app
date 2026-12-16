@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Check, Folder, KeyRound, LayoutPanelLeft, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
+import { ArrowUpRight, Check, Crown, Folder, KeyRound, LayoutPanelLeft, Monitor, Moon, RotateCcw, Sun, Users, X } from "lucide-react";
 import { MODES, THEMES } from "../../lib/themes";
 import { AGENT_MODES, CHAT_WIDTH, NAME_MAX, SCALES, SCALE_NAMES, SIDE_WIDTH, updateSettings, useSettings } from "../../lib/settings";
 import { MOD, isTauri } from "../../lib/env";
@@ -12,7 +12,9 @@ import { openExternal } from "../../lib/openExternal";
 import { DEEPSEEK_KEYS_URL, deleteDeepSeekKey, refreshDeepSeekKey, saveDeepSeekKey, useDeepSeekKey } from "../../lib/deepseek";
 import { cn } from "../../lib/utils";
 import { spring } from "../../lib/motion";
+import { slotNames } from "../../lib/team";
 import { Kbd } from "./Kbd";
+import { ProviderBadge } from "./ProviderBadge";
 import { Switch } from "./Switch";
 import { TextField } from "./TextField";
 
@@ -20,7 +22,7 @@ const MODE_ICON = { auto: Monitor, light: Sun, dark: Moon } as const;
 const pct = (s: number) => `${Math.round(s * 100)}%`;
 
 // 設定の画面。ウィンドウの中央にガラスの板が浮かぶ。Esc か外側のクリックで閉じる
-export function SettingsDialog({ open, onClose, onCustomizeLayout }: { open: boolean; onClose: () => void; /** レイアウトのカスタマイズを開く */ onCustomizeLayout: () => void }) {
+export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam }: { open: boolean; onClose: () => void; /** レイアウトのカスタマイズを開く */ onCustomizeLayout: () => void; /** チームの編成を開く */ onOpenTeam: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // 親が描き直すたびに新しい関数が来ても、開閉の処理をやり直さないように ref で持つ
@@ -78,6 +80,7 @@ export function SettingsDialog({ open, onClose, onCustomizeLayout }: { open: boo
               </motion.button>
             </div>
             <div className="space-y-5">
+              <TeamSection onOpen={onOpenTeam} />
               <AgentSection />
               <ApiKeySection />
               <ScaleSection />
@@ -170,6 +173,32 @@ function ScaleSection() {
             </motion.button>
           )}
         </AnimatePresence>
+      </div>
+    </Section>
+  );
+}
+
+// チーム：司令塔とサブエージェントの編成。「編成する」で、ドラッグして置く画面を開く
+function TeamSection({ onOpen }: { onOpen: () => void }) {
+  const { team } = useSettings();
+  const names = slotNames(team);
+  return (
+    <Section title="チーム（司令塔とサブエージェント）">
+      <div className="space-y-2.5 rounded-[18px] bg-hover px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          {team.lead ? <ProviderBadge provider={team.lead.provider} size={34} /> : <Users className="size-5 shrink-0 text-accent" aria-hidden />}
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1 text-[14px] font-medium">
+              <Crown className="size-3.5 shrink-0 text-accent" aria-hidden />
+              <span className="truncate">司令塔：{team.lead ? names.get(team.lead.id) : "未設定"}</span>
+            </p>
+            <p className="mt-0.5 truncate text-[12px] text-mute">
+              {team.subs.length ? `サブ ${team.subs.length} 人：${team.subs.map((s) => names.get(s.id)).join("・")}` : "サブはまだいません"}
+            </p>
+          </div>
+          <button type="button" onClick={onOpen} className="min-h-9 shrink-0 rounded-full bg-accent px-3.5 text-[13px] font-medium text-white">編成する…</button>
+        </div>
+        <p className="text-[12px] leading-snug text-mute">司令塔が依頼を分けてサブに任せ、報告をまとめて答えます。入力欄のメニューで「チーム」を選ぶと使えます。</p>
       </div>
     </Section>
   );

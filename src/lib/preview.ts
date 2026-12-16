@@ -1,5 +1,6 @@
 // 3D モデルのプレビュー。会話に出てきたモデルのファイルを見つけて、右のパネルで開く。
 // ファイルの中身は Rust 側（src-tauri/src/preview.rs）が agent-preview:// で渡す。
+import { flatParts } from "./parts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
@@ -70,7 +71,7 @@ export function modelCandidates(m: Message): string[] {
   if (m.role !== "assistant") return [];
   const found: string[] = [];
   const add = (p?: string) => { if (p && isPreviewPath(p) && !found.includes(p)) found.push(p); };
-  for (const part of m.parts) {
+  for (const part of flatParts(m.parts)) {
     if (part.kind === "tool") {
       const c = part.call;
       c.locations?.forEach((l) => add(l.path));

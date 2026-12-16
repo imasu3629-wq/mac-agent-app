@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { MODES, THEMES, applyTheme, type Mode } from "./themes";
 import { isTauri } from "./env";
-import type { AgentKind } from "./types";
+import type { AgentKind, TeamConfig, TeamSlot } from "./types";
 
 export type Settings = {
   color: string;
@@ -29,6 +29,8 @@ export type Settings = {
   chatWidth: number;
   /** 左のタブ（サイドバー）の幅（px） */
   sideWidth: number;
+  /** チーム（司令塔とサブエージェント）の編成 */
+  team: TeamConfig;
 };
 
 export type AgentMode = "plan" | "ask" | "edits" | "auto" | "full";
@@ -59,6 +61,24 @@ const strings = (v: unknown): Partial<Record<AgentKind, string>> => {
 };
 
 export const NAME_MAX = 20;
+
+/** サブエージェントの最大の人数 */
+export const TEAM_MAX_SUBS = 6;
+export const ROLE_MAX = 60;
+/** 最初の編成：司令塔は Claude Code、サブはまだいない */
+export const DEFAULT_TEAM: TeamConfig = { lead: { id: "lead", provider: "claude" }, subs: [], parallel: true };
+const slot = (v: unknown): TeamSlot | null => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.id !== "string" || !o.id || typeof o.provider !== "string" || !o.provider) return null;
+  return { id: o.id, provider: o.provider, ...(typeof o.role === "string" && o.role ? { role: o.role.slice(0, ROLE_MAX) } : {}) };
+};
+function teamOf(v: unknown): TeamConfig {
+  if (!v || typeof v !== "object") return DEFAULT_TEAM;
+  const o = v as Record<string, unknown>;
+  const subs = (Array.isArray(o.subs) ? o.subs.map(slot).filter((x): x is TeamSlot => !!x) : []).slice(0, TEAM_MAX_SUBS);
+  return { lead: slot(o.lead), subs, parallel: o.parallel !== false };
+}
 
 /**
  * 画面の大きさの段階（1 が標準）。
@@ -107,6 +127,7 @@ function load(): Settings {
     deepseekEffort: DEEPSEEK_EFFORTS.some((e) => e.id === pref.deepseekEffort) ? (pref.deepseekEffort as DeepSeekEffort) : "high",
     chatWidth: clampTo(pref.chatWidth, CHAT_WIDTH),
     sideWidth: clampTo(pref.sideWidth, SIDE_WIDTH),
+    team: teamOf(pref.team),
   };
 }
 
@@ -152,6 +173,7 @@ export function updateSettings(patch: Partial<Settings>) {
     name: (patch.name ?? state.name).slice(0, NAME_MAX),
     chatWidth: clampTo(patch.chatWidth ?? state.chatWidth, CHAT_WIDTH),
     sideWidth: clampTo(patch.sideWidth ?? state.sideWidth, SIDE_WIDTH),
+    team: patch.team ? teamOf(patch.team) : state.team,
   };
   const scaleChanged = next.scale !== state.scale;
   state = next;
@@ -161,6 +183,7 @@ export function updateSettings(patch: Partial<Settings>) {
   write(PREFS_KEY, {
     sendWithMod: state.sendWithMod, name: state.name, cwd: state.cwd, agentMode: state.agentMode, model: state.model,
     agentModels: state.agentModels, agentEffort: state.agentEffort, deepseekEffort: state.deepseekEffort, chatWidth: state.chatWidth, sideWidth: state.sideWidth,
+    team: state.team,
   });
   if (scaleChanged && isTauri) {
     invoke<number>("set_ui_scale", { scale: state.scale }).catch((e) => console.warn("画面の大きさを変えられませんでした", e));

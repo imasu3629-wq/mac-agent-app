@@ -44,6 +44,12 @@ function PrintMessage({ m }: { m: Message }) {
       {parts.map((p) => {
         if (p.kind === "text") return <Markdown key={p.id} text={p.text} print />;
         if (p.kind === "tool") return <p key={p.id} className="print-note">・{p.call.label}</p>;
+        if (p.kind === "delegate") return (
+          <div key={p.id} className="print-note">
+            <p>・{p.role === "lead" ? "司令塔" : "サブ"} {p.name}：{p.title}</p>
+            {p.parts.filter((x) => x.kind === "text" && !isErrorNote(x)).map((x) => <Markdown key={x.id} text={(x as { text: string }).text} print />)}
+          </div>
+        );
         if (p.kind === "plan") return (
           <ul key={p.id} className="print-plan">
             {p.steps.map((s) => <li key={s.id}>{s.status === "done" ? "☑" : "☐"} {s.title}</li>)}
