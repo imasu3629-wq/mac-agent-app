@@ -8,10 +8,14 @@ import { isTauri } from "./env";
 import { MODE_VALUES, choicesOf, rememberOptions, type ConfigOption } from "./agentConfig";
 import type { AgentContext, AgentKind, ApprovalAnswer, ApprovalPreview, Approval, Attachment, Message, StepStatus, ToolCall, ToolContent, ToolKind, ToolStatus } from "./types";
 
-export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
+export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", copilot: "GitHub Copilot CLI", kiro: "Kiro CLI", devin: "Devin" };
 const LOGIN_HELP: Record<AgentKind, string> = {
   claude: "ターミナルで claude を開いて /login でログインしてから、もう一度送ってください。",
   codex: "ターミナルで codex login を実行してログインしてから、もう一度送ってください。",
+  gemini: "ターミナルで gemini を開いてログインしてから、もう一度送ってください。",
+  copilot: "ターミナルで copilot を開いて /login でログインしてから、もう一度送ってください。",
+  kiro: "ターミナルで kiro-cli login を実行してログインしてから、もう一度送ってください。",
+  devin: "Devin の個人用アクセストークン（cog_…）を作り直して、設定の「接続済みプロバイダ」でつなぎ直してください。",
 };
 
 type Json = Record<string, any>;
@@ -93,7 +97,7 @@ function friendly(kind: AgentKind, e: unknown): Error {
   if ((e instanceof AcpError && e.code === -32000) || /authenticat|not logged in|login required/i.test(msg)) {
     return new Error(`${AGENT_NAMES[kind]} にログインしていません。${LOGIN_HELP[kind]}`);
   }
-  if (/npx が見つかりません|作業フォルダ/.test(msg)) return new Error(msg);
+  if (/が見つかりません|作業フォルダ|Devin/.test(msg)) return new Error(msg);
   return new Error(`${AGENT_NAMES[kind]} でエラーが起きました: ${msg}`);
 }
 
@@ -352,10 +356,11 @@ class Turn {
  */
 async function applyConfig(session: Session, signal: AbortSignal) {
   const s = getSettings();
-  const want = MODE_VALUES[session.kind][s.agentMode];
+  // 任せる範囲の値がわかっている AI（Claude Code・Codex）だけモードを合わせる。ほかは AI の標準のまま（操作の前に許可を求めてくる）
+  const want = MODE_VALUES[session.kind]?.[s.agentMode];
   const wishes: [(o: ConfigOption) => boolean, string | undefined][] = [
-    [(o) => o.category === "mode", want.mode],
-    [(o) => o.id === "collaboration_mode", want.collaboration],
+    [(o) => o.category === "mode", want?.mode],
+    [(o) => o.id === "collaboration_mode", want?.collaboration],
     [(o) => o.category === "model", s.agentModels[session.kind]],
     [(o) => o.category === "thought_level", s.agentEffort[session.kind]],
   ];
@@ -370,7 +375,7 @@ async function applyConfig(session: Session, signal: AbortSignal) {
     } else opt.currentValue = value;
   }
   // 設定の選択肢でモードを出していない AI は、前からあるモードの仕組みで変える
-  if (!session.config.some((o) => o.category === "mode") && session.mode !== want.mode && session.modes.includes(want.mode)) {
+  if (want && !session.config.some((o) => o.category === "mode") && session.mode !== want.mode && session.modes.includes(want.mode)) {
     await abortable(session.conn.request("session/set_mode", { sessionId: session.id, modeId: want.mode }), signal);
     session.mode = want.mode;
   }
@@ -381,11 +386,33 @@ export async function loadAgentOptions(kind: AgentKind): Promise<ConfigOption[]>
   if (!isTauri) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
   try {
     const conn = await connect(kind);
-    const res = await conn.request("session/options", { cwd: await workdir(), mcpServers: [] });
+    const cwd = await workdir();
+    // session/options がない AI（Gemini CLI など）は、会話を始めたときの返事から選択肢を読む
+    const res = await conn.request("session/options", { cwd, mcpServers: [] }).catch((e) => {
+      if (e instanceof AcpError && e.code === -32601) return conn.request("session/new", { cwd, mcpServers: [] });
+      throw e;
+    });
     const list: ConfigOption[] = Array.isArray(res?.configOptions) ? res.configOptions : [];
     rememberOptions(kind, list);
     return list;
   } catch (e) {
+    throw friendly(kind, e);
+  }
+}
+
+/**
+ * つなぐ前の確かめ：起動して、会話（セッション）を始められるか。ログインしていなければここでわかる。
+ * 始めたセッションには何も送らないので、料金や利用枠は使わない
+ */
+export async function verifyAgent(kind: AgentKind): Promise<void> {
+  if (!isTauri) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
+  try {
+    const conn = await connect(kind);
+    const res = await conn.request("session/new", { cwd: await workdir(), mcpServers: [] });
+    if (Array.isArray(res?.configOptions)) rememberOptions(kind, res.configOptions);
+  } catch (e) {
+    // 一度失敗したつなぎ方は捨てて、次はやり直す
+    connections.delete(kind);
     throw friendly(kind, e);
   }
 }

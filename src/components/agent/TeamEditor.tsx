@@ -3,9 +3,9 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, Crown, GripVertical, Plus, Trash2, Users, X } from "lucide-react";
 import { ROLE_MAX, TEAM_MAX_SUBS, updateSettings, useSettings } from "../../lib/settings";
-import { TEAM_PROVIDERS, slotNames } from "../../lib/team";
-import { baseModel } from "../../lib/models";
-import { useDeepSeekKey } from "../../lib/deepseek";
+import { slotNames } from "../../lib/team";
+import { useConnectedModels } from "../../lib/models";
+import { useConnections } from "../../lib/connections";
 import { formatTokens } from "../../lib/tokens";
 import type { Model, TeamConfig, TeamSlot } from "../../lib/types";
 import { cn, uid } from "../../lib/utils";
@@ -63,10 +63,12 @@ function drop(team: TeamConfig, src: Source, zone: Zone): TeamConfig {
  * 一覧から上の欄へドラッグして置く。一覧の AI は何度でも置けるので、司令塔とサブに同じ AI を置いてもよい。
  * ドラッグのほか、一覧のボタンでも置ける（キーボードでも使えるように）。
  */
-export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onClose: () => void; /** いまチームを選んでいるか */ using: boolean; onUse: () => void }) {
+export function TeamEditor({ open, onClose, using, onUse, onAddProvider }: { open: boolean; onClose: () => void; /** いまチームを選んでいるか */ using: boolean; onUse: () => void; /** 「プロバイダーを追加」を開く */ onAddProvider: () => void }) {
   const { team } = useSettings();
-  const key = useDeepSeekKey();
+  const models = useConnectedModels();
+  useConnections();
   const names = slotNames(team);
+  const modelOf = (id: string) => models.find((m) => m.id === id);
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const zones = { lead: useRef<HTMLDivElement>(null), subs: useRef<HTMLDivElement>(null), palette: useRef<HTMLDivElement>(null) };
@@ -76,10 +78,8 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
   closeRef.current = onClose;
 
   const set = (next: TeamConfig) => updateSettings({ team: next });
-  /** つながっていない理由（つながっていれば null） */
-  const missing = (m: Model): string | null => (m.api === "deepseek" && key === null ? "API キーが未登録です（設定の「API キー」で登録）" : null);
-  const ready = TEAM_PROVIDERS.filter((m) => !missing(m));
-  const notReady = TEAM_PROVIDERS.filter((m) => missing(m));
+  /** 席の AI がつながっていないとき */
+  const missing = (provider: string): string | null => (modelOf(provider) ? null : "つながっていません（設定の「接続済みプロバイダ」でつなぐ）");
 
   // esc で閉じる（ドラッグ中なら、ドラッグだけやめる）。開いたら中にフォーカスを移す
   useEffect(() => {
@@ -108,7 +108,7 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
   /** 押したところから 5px 動いたらドラッグを始める（動かさずに離したら、ふつうのクリック） */
   const startDrag = (e: React.PointerEvent<HTMLElement>, src: Source, provider: string) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button, input, textarea")) return;
+    if ((e.target as HTMLElement).closest("button, input, textarea, select")) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX, sy = e.clientY;
     let started = false;
@@ -192,7 +192,9 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
                   slot={team.lead}
                   name={names.get(team.lead.id) ?? ""}
                   lead
-                  warning={missing(baseModel(team.lead.provider) ?? TEAM_PROVIDERS[0])}
+                  model={modelOf(team.lead.provider)}
+                  warning={missing(team.lead.provider)}
+                  onModel={(v) => team.lead && set({ ...team, lead: { ...team.lead, model: v || undefined } })}
                   dragging={isDragging({ from: "lead" })}
                   onPointerDown={(e) => team.lead && startDrag(e, { from: "lead" }, team.lead.provider)}
                   onRemove={() => set({ ...team, lead: null })}
@@ -219,7 +221,9 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
                       <SlotCard
                         slot={s}
                         name={names.get(s.id) ?? ""}
-                        warning={missing(baseModel(s.provider) ?? TEAM_PROVIDERS[0])}
+                        model={modelOf(s.provider)}
+                        warning={missing(s.provider)}
+                        onModel={(v) => set({ ...team, subs: team.subs.map((x) => (x.id === s.id ? { ...x, model: v || undefined } : x)) })}
                         dragging={isDragging({ from: "sub", id: s.id })}
                         onPointerDown={(e) => startDrag(e, { from: "sub", id: s.id }, s.provider)}
                         onRemove={() => set({ ...team, subs: team.subs.filter((x) => x.id !== s.id) })}
@@ -245,7 +249,7 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
                 <span className="font-normal text-faint">{drag && drag.src.from !== "palette" ? "— ここに落とすと席から外します" : "— 上の欄へドラッグ"}</span>
               </h3>
               <ul className="grid grid-cols-1 gap-2 @[520px]:grid-cols-2">
-                {ready.map((m) => (
+                {models.map((m) => (
                   <li key={m.id}>
                     <PaletteCard
                       model={m}
@@ -256,12 +260,12 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
                     />
                   </li>
                 ))}
+                <li>
+                  <button type="button" onClick={onAddProvider} className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-[16px] border-2 border-dashed border-line px-3 text-[13px] font-medium text-accent hover:border-accent/50">
+                    <Plus className="size-4" />プロバイダーを追加
+                  </button>
+                </li>
               </ul>
-              {notReady.length > 0 && (
-                <p className="mt-2 px-2 text-[12px] leading-snug text-faint">
-                  まだつながっていない AI: {notReady.map((m) => m.name).join("、")}（{missing(notReady[0])}）
-                </p>
-              )}
             </section>
 
             <div className="mt-4 space-y-3 rounded-[18px] bg-hover px-4 py-3">
@@ -294,7 +298,7 @@ export function TeamEditor({ open, onClose, using, onUse }: { open: boolean; onC
 }
 
 function Ghost({ drag, ok }: { drag: Drag; ok: boolean }) {
-  const m = baseModel(drag.provider);
+  const m = useConnectedModels().find((x) => x.id === drag.provider);
   const removing = drag.over === "palette" && drag.src.from !== "palette";
   return (
     <div className="pointer-events-none fixed top-0 left-0 z-[200]" style={{ transform: `translate(${drag.x - drag.dx}px, ${drag.y - drag.dy}px)`, width: drag.w }}>
@@ -328,9 +332,13 @@ function EmptySlot({ text, hot, tall }: { text: string; hot: boolean; tall?: boo
   );
 }
 
-function SlotCard({ slot, name, lead, warning, dragging, onPointerDown, onRemove, onPromote, onRole }: {
+function SlotCard({ slot, name, model: m, lead, warning, dragging, onPointerDown, onRemove, onPromote, onRole, onModel }: {
   slot: TeamSlot;
   name: string;
+  /** 席の AI（つながっていなければ undefined） */
+  model?: Model;
+  /** API のとき、この席で使うモデルを変える */
+  onModel: (v: string) => void;
   lead?: boolean;
   warning: string | null;
   dragging: boolean;
@@ -339,7 +347,7 @@ function SlotCard({ slot, name, lead, warning, dragging, onPointerDown, onRemove
   onPromote?: () => void;
   onRole?: (v: string) => void;
 }) {
-  const m = baseModel(slot.provider);
+  const conn = useConnections().find((c) => c.id === slot.provider);
   return (
     <div
       onPointerDown={onPointerDown}
@@ -355,7 +363,7 @@ function SlotCard({ slot, name, lead, warning, dragging, onPointerDown, onRemove
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-semibold">{name}</span>
           <span className={cn("block truncate text-[12px]", warning ? "text-bad" : "text-mute")}>
-            {warning ?? (m ? `${m.agent ? "ファイルとコマンドを使える" : "会話だけ"} · ${formatTokens(m.contextWindow)}` : "この AI は見つかりません")}
+            {warning ?? (m ? `${m.agent ? "ファイルとコマンドを使える" : "会話だけ"} · ${formatTokens(m.contextWindow)}` : "")}
           </span>
         </span>
         {onPromote && (
@@ -367,6 +375,17 @@ function SlotCard({ slot, name, lead, warning, dragging, onPointerDown, onRemove
           <Trash2 className="size-3.5" />
         </button>
       </div>
+      {m?.api && conn && (
+        <select
+          value={slot.model ?? ""}
+          onChange={(e) => onModel(e.target.value)}
+          aria-label={`${name} のモデル`}
+          className="min-h-8 w-full rounded-[10px] bg-bg/60 px-2 font-mono text-[12px] shadow-[0_0_0_0.5px_var(--line)] outline-none focus:ring-2 focus:ring-accent/45"
+        >
+          <option value="">{conn.model ? `プロバイダーの設定のまま（${conn.model}）` : "モデルを選んでください"}</option>
+          {(conn.models ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      )}
       {onRole && (
         <input
           value={slot.role ?? ""}

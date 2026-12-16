@@ -1,41 +1,29 @@
-import { Users } from "lucide-react";
-import { baseModel } from "../../lib/models";
+import { Server, Users } from "lucide-react";
+import { isCustomId, providerDef } from "../../lib/catalog";
+import { cn } from "../../lib/utils";
 
-/** AI ごとの目印（頭文字と色）。会社のロゴは使わず、見分けるための色だけにする */
-const LOOK: Record<string, { letter: string; color: string }> = {
-  claude: { letter: "C", color: "#d97757" },
-  codex: { letter: "Cx", color: "#10a37f" },
-  deepseek: { letter: "D", color: "#4d6bfe" },
-};
-const lookOf = (provider: string) => {
-  const m = baseModel(provider);
-  return LOOK[m?.agent ?? m?.api ?? ""] ?? { letter: (m?.name ?? provider).slice(0, 1).toUpperCase() || "?", color: "#8e8e93" };
-};
-/** DeepSeek のように同じ会社の中で分かれるモデルは、小さな字で見分ける */
-const subLabel = (provider: string) => (provider === "deepseek-v4-pro" ? "Pro" : provider === "deepseek-flash" ? "F" : "");
-
-export function ProviderBadge({ provider, size = 32 }: { provider: string; size?: number }) {
+/**
+ * AI の目印。決まった AI は、その会社のアイコン（LobeHub Icons、MIT）を角の丸い板に載せる。
+ * 色のないアイコン（OpenAI など）は文字の色（currentColor）で描くので、ダークモードでも見える。
+ * カスタム API はサーバーの絵、チームは人の絵。
+ */
+export function ProviderBadge({ provider, size = 32, className }: { provider: string; size?: number; className?: string }) {
+  const box = cn(
+    "grid shrink-0 place-items-center rounded-[28%] bg-[light-dark(#fff,#2c2c2e)] text-[light-dark(#1d1d1f,#f5f5f7)] shadow-[0_0_0_0.5px_var(--line),0_1px_3px_-1px_rgba(0,0,0,.25)]",
+    className,
+  );
+  const inner = { width: size * 0.62, height: size * 0.62 };
   if (provider === "team") {
-    return (
-      <span className="grid shrink-0 place-items-center rounded-full bg-accent/15 text-accent" style={{ width: size, height: size }} aria-hidden>
-        <Users style={{ width: size * 0.5, height: size * 0.5 }} />
-      </span>
-    );
+    return <span aria-hidden className={cn(box, "text-accent")} style={{ width: size, height: size }}><Users style={inner} /></span>;
   }
-  const { letter, color } = lookOf(provider);
-  const sub = subLabel(provider);
+  const def = providerDef(provider);
+  if (!def || isCustomId(provider)) {
+    return <span aria-hidden className={cn(box, "text-mute")} style={{ width: size, height: size }}><Server style={{ width: size * 0.5, height: size * 0.5 }} /></span>;
+  }
   return (
-    <span
-      aria-hidden
-      className="relative grid shrink-0 place-items-center rounded-full font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_2px_6px_-2px_rgba(0,0,0,.35)]"
-      style={{ width: size, height: size, fontSize: size * (letter.length > 1 ? 0.36 : 0.44), background: `linear-gradient(160deg, color-mix(in srgb, ${color} 70%, white), ${color})` }}
-    >
-      {letter}
-      {sub && (
-        <span className="absolute -right-1 -bottom-1 rounded-full bg-bg px-1 text-[9px] leading-[14px] font-bold shadow-[0_0_0_1px_var(--line)]" style={{ color }}>
-          {sub}
-        </span>
-      )}
+    <span aria-hidden className={box} style={{ width: size, height: size }}>
+      {/* 中身は src/assets/providers の決まった SVG だけ（外から来た文字は入らない） */}
+      <span className="block [&>svg]:h-full [&>svg]:w-full" style={inner} dangerouslySetInnerHTML={{ __html: def.icon }} />
     </span>
   );
 }

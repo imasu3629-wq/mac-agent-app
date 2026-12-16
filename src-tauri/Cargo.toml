@@ -21,6 +21,9 @@ tokio = { version = "1", features = ["process", "io-util", "sync", "time", "macr
 libc = "0.2"
 # DeepSeek の API を呼ぶ（Mac の標準の TLS を使う）
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+# Devin（クラウドの AI）と WebSocket でやりとりする（Mac の標準の TLS を使う）
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "native-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 # API キーを Mac のキーチェーンに入れる
 security-framework = "3"
 # 3D プレビューの URL（agent-preview://）のパスを読み書きする

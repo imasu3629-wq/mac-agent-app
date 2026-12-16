@@ -15,11 +15,12 @@ import { MenuItem, Popover } from "./Popover";
 import { ModeSwitch } from "./ModeSwitch";
 import { AgentModelPicker } from "./AgentModelPicker";
 import { DeepSeekEffortPicker } from "./DeepSeekEffortPicker";
+import { ApiModelPicker } from "./ApiModelPicker";
 import { ProviderBadge } from "./ProviderBadge";
 
 // 丸い入力欄。下の列は「＋（添付）・AI の選択・モデル・任せる範囲・コンテキストメーター」と「音声・送る」。
 // 送るキーは設定で選べる（Enter か ⌘ + Enter）。日本語の変換中の Enter では送らない
-export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, onModelChange, usage, realUsage, attachments, onAttach, onRemoveAttachment, agent, team, onOpenTeam }: {
+export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, onModelChange, usage, realUsage, attachments, onAttach, onRemoveAttachment, agent, team, onOpenTeam, onAddProvider }: {
   busy: boolean;
   onSend: (t: string) => void;
   onStop: () => void;
@@ -40,6 +41,8 @@ export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, o
   team?: { lead?: string; subs: number; hasAgent: boolean };
   /** チームの編成を開く */
   onOpenTeam?: () => void;
+  /** 「プロバイダーを追加」を開く */
+  onAddProvider?: () => void;
 }) {
   const [text, setText] = useState("");
   const [focus, setFocus] = useState(false);
@@ -48,7 +51,8 @@ export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, o
   const plus = useRef<HTMLButtonElement>(null);
   const [attachMenu, setAttachMenu] = useState(false);
   const can = text.trim().length > 0 || attachments.length > 0;
-  const limit = (models.find((m) => m.id === model) ?? models[0]).contextWindow;
+  const cur = models.find((m) => m.id === model) ?? models[0];
+  const limit = cur?.contextWindow ?? 128_000;
 
   useLayoutEffect(() => {
     const el = ta.current;
@@ -133,9 +137,10 @@ export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, o
           <MenuItem icon={FolderPlus} label="フォルダを添える…" description="AI がフォルダの中を見て答えます" onClick={() => { setAttachMenu(false); onAttach("folder"); }} />
           <MenuItem icon={FilePlus2} label="ファイルを添える…" onClick={() => { setAttachMenu(false); onAttach("file"); }} />
         </Popover>
-        <ModelPicker models={models} value={model} onChange={onModelChange} />
+        <ModelPicker models={models} value={model} onChange={onModelChange} onAddProvider={onAddProvider} />
         {agent && <AgentModelPicker kind={agent} />}
-        {!agent && models.find((m) => m.id === model)?.api === "deepseek" && <DeepSeekEffortPicker />}
+        {cur?.api && <ApiModelPicker id={cur.api} />}
+        {cur?.api === "deepseek" && <DeepSeekEffortPicker />}
         {team && (
           <Tooltip label="チームの編成" side="top">
             <button type="button" onClick={onOpenTeam} aria-label={`チームの編成（サブ ${team.subs} 人）`} className="flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2 text-[13px] font-medium text-mute transition-colors hover:bg-hover hover:text-ink">
@@ -144,7 +149,8 @@ export function ChatComposer({ busy, onSend, onStop, autoFocus, models, model, o
             </button>
           </Tooltip>
         )}
-        {(agent || team?.hasAgent) && <ModeSwitch />}
+        {/* 任せる範囲を合わせられるのは Claude Code と Codex だけ（ほかの AI は、操作の前に許可を求めてくる） */}
+        {(agent === "claude" || agent === "codex" || team?.hasAgent) && <ModeSwitch />}
         <ContextMeter usage={usage} limit={limit} real={realUsage} />
         <span className="flex-1" />
         {/* 入力欄がとても狭いとき（小さなウィンドウで大きな表示にしたときなど）は、まだ使えない音声入力を隠す */}

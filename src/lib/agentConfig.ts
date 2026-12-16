@@ -27,7 +27,7 @@ export const findOption = (list: ConfigOption[] | undefined, category: string) =
  * 設定の「AI に任せる範囲」と、それぞれの AI のモードの値。
  * Codex の「計画だけ」は、読むだけのモードと「計画を立てる」協力モードの組み合わせ
  */
-export const MODE_VALUES: Record<AgentKind, Record<AgentMode, { mode: string; collaboration?: string }>> = {
+export const MODE_VALUES: Partial<Record<AgentKind, Record<AgentMode, { mode: string; collaboration?: string }>>> = {
   claude: { plan: { mode: "plan" }, ask: { mode: "default" }, edits: { mode: "acceptEdits" }, auto: { mode: "auto" }, full: { mode: "bypassPermissions" } },
   codex: {
     plan: { mode: "read-only", collaboration: "plan" },

@@ -2,11 +2,12 @@
 
 Macで動く「AIエージェント」アプリの画面の試作です。React + Tailwind + Motion（アニメーション、MIT）で作り、Tauri で Mac アプリにできるようにしてあります。
 見た目と動きは Apple の ChatGPT アプリのような、落ち着いた Mac らしい形を目指しています。
-この Mac に入っている **Claude Code** と **Codex** を、そのまま動かせます（API キーはいりません）。**DeepSeek** は、設定で API キーを登録すると会話に使えます。
+この Mac に入っている **Claude Code**・**Codex**・**Gemini CLI**・**Copilot CLI**・**Kiro** を、そのまま動かせます（API キーはいりません）。OpenAI・Anthropic・Gemini・DeepSeek などの **API** や、自分で用意した **カスタム API** も、設定の「プロバイダーを追加」でキーを登録すると会話に使えます。
 
 ## できること
 
-- 入力欄の「＋」の横のメニューで、Claude Code・Codex・DeepSeek を切り替えます（選んだものは次回も残ります）。Claude Code と Codex は、その横でモデルと考える深さ、AI に任せる範囲も選べます
+- 入力欄の「＋」の横のメニューで、つないだ AI（Claude Code・Codex・Gemini CLI・Copilot CLI・Kiro・Devin・各社の API・カスタム API）を切り替えます（選んだものは次回も残ります）。エージェントは、その横でモデルと考える深さ、AI に任せる範囲も選べます。API は使うモデルを選べます
+- 設定の「プロバイダーを追加」から、AI をつなぎます（「プロバイダーをつなぐ」を参照）
 - 入力欄のメニューで「チーム」を選ぶと、司令塔の AI が依頼を分けてサブエージェントに任せ、報告をまとめて答えます（「チーム（司令塔とサブエージェント）」を参照）
 - 入力欄の「＋」で、フォルダやファイルを依頼に添えられます。Finder から落としても添えられます
 - 左のタブに会話の一覧（検索・新規 ⌘N・削除）。フォルダごとに会話をまとめる「プロジェクト」も作れます。会話はアプリ内に保存されます。消した会話は、出てくるお知らせの「元に戻す」で戻せます
@@ -42,18 +43,24 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **会話の続き:** 同じ会話の中では、AI が前のやりとりを覚えています。アプリを開き直したあとに古い会話で続けるときは、これまでのやりとりを最初の依頼に添えて渡します。
 - **うまく動かないとき:** 「ログインしていません」と出たら、Claude Code はターミナルで `claude` を開いて `/login`、Codex は `codex login` を実行してください。
 
-## DeepSeek を使う（API キー）
+## プロバイダーをつなぐ
 
-- **登録:** 設定（⌘,）の「API キー」に、DeepSeek のサイト（https://platform.deepseek.com/api_keys 。設定の「キーを作る」で開きます）で作ったキーを貼り付けて「登録」を押します。保存の前に、そのキーが使えるかを DeepSeek に確かめます（モデルの一覧を聞くだけなので、料金はかかりません）。
-- **キーのしまい方:** キーは Mac のキーチェーン（サービス `com.example.macagent`、アカウント `deepseek-api-key`）に入れます。キーを使うのは Rust 側（`src-tauri/src/deepseek.rs`）だけで、画面側（JavaScript）へは戻しません。画面に出すのは末尾の4文字だけです。送り先は `https://api.deepseek.com` に固定しています。
-- **モデル:** DeepSeek Flash（`deepseek-flash`、速くて安い）と DeepSeek V4 Pro（`deepseek-v4-pro`、より賢い）。考えた中身は「◯秒 考えました」を押すと見られます。
-- **考える深さ:** 入力欄の「考える深さ」で、考えない・低・高（標準）・最大 から選べます。「考えない」は思考モードを切って、すぐに答えます（`thinking` と `reasoning_effort`）。覚えていられる量は 100 万トークンで、コンテキストメーターには DeepSeek から届いた実際の値が出ます。
-- **できること:** 会話だけです。ファイルの読み書きやコマンドの実行はしません。ファイルの作業は Claude Code か Codex に切り替えて頼みます。
-- **添付:** DeepSeek は自分でファイルを開けないので、添えたフォルダやファイルはアプリが中身を読んで、文章として一緒に送ります（`src-tauri/src/attach.rs`）。読むのはホームフォルダか一時フォルダの中の文字のファイルだけで、1 ファイル 64 KB・全部で 400 KB までです。`.env`・鍵・隠しファイル・`node_modules` などは読みません。送った分も料金に入ります。
-- **料金:** 使った分は DeepSeek の残高から引かれます。100 万トークンあたり、Flash は入力 $0.15・出力 $0.6、V4 Pro は入力 $0.66・出力 $1.98 です。日本時間の平日 10〜13 時と 15〜19 時は 2 倍になります（2026年12月時点。https://api-docs.deepseek.com/quick_start/pricing ）。
-- **会話の続き:** 送るたびに、その会話のこれまでのやりとり（文章の部分）を一緒に送ります。エラーで終わったやりとりは送りません。
-- **キーチェーンの確認:** アプリを作り直したあと、最初に DeepSeek に送るときに、Mac が「キーチェーンの情報を使おうとしています」と聞くことがあります。「常に許可」を選んでください。
-- **うまく動かないとき:** 「API キーが正しくありません」と出たら設定で登録し直し、「残高が足りません」と出たら DeepSeek のサイトでチャージしてください。
+設定（⌘,）の「接続済みプロバイダ」には、つなぎ終わったものだけが並びます。新しくつなぐときは「プロバイダーを追加」を押します（入力欄の AI のメニューと、チームの編成画面からも開けます）。
+
+- **選べるもの:** 一覧は上から次の順です。名前で絞り込めます。各行の左の「接続」を押すとつなぎます。
+  - **この Mac のエージェント**（ファイルの読み書き・コマンドができる）: Claude Code、Codex、Gemini CLI（`gemini --acp`）、GitHub Copilot CLI（`copilot --acp --stdio`）、Kiro CLI（`kiro-cli acp`）。ターミナルで入れてログインしておきます。「接続」を押すと実際に起動してセッションを作れるかを確かめ、だめならその場で入れ方・ログインの仕方を出します。
+  - **クラウドのエージェント**: Devin（試作。個人用アクセストークン `cog_…` を貼ります。`wss://api.devin.ai/acp/live` に ACP でつなぎます）。
+  - **API**（会話だけ）: OpenAI、Anthropic（Claude API）、Google Gemini、DeepSeek、xAI（Grok）、Mistral、Groq、OpenRouter、Together AI、Perplexity、Moonshot（Kimi）、Qwen、Z.ai（GLM）。「接続」を押すとキーの欄が開くので、「キーを作る」で開くサイトで作ったキーを貼ります。保存の前に、そのキーでモデルの一覧を聞いて確かめます（料金はかかりません）。
+  - **この Mac で動くモデル**（キーはいらない）: Ollama（`http://localhost:11434`）、LM Studio（`http://localhost:1234`）。
+  - **カスタム API**（一覧のいちばん下）: 形式（OpenAI 互換の `/chat/completions` か、Anthropic 互換の `/messages`）、名前、エンドポイント（例: `https://example.com/v1`）、キー（いらなければ空）、モデル名（一覧を返さない API のとき）を入れます。エンドポイントは `https://` か、この Mac の中（`http://localhost`・`127.0.0.1`）だけ受け付けます。vLLM・LiteLLM などの互換サーバーがこれでつながります（OpenAI 互換はキーを `Authorization: Bearer`、Anthropic 互換は `x-api-key` で送ります。Azure OpenAI のように別の決まりで送るものはつながりません）。
+- **キーのしまい方:** キーは Mac のキーチェーン（サービス `com.example.macagent`、アカウント `api:<プロバイダの id>`）に入れます。使うのは Rust 側（`src-tauri/src/api.rs`）だけで、画面側（JavaScript）へは戻しません。画面に出すのは末尾の4文字だけです。決まったプロバイダの送り先は Rust 側に固定しています。カスタム API の送り先はキーと一緒にキーチェーンに入れ、あとから送り先だけを変えることはできません（変えるときは外してつなぎ直します）。
+- **モデル:** API のプロバイダは、接続済みプロバイダの行・入力欄のチップ・チームの席で、使うモデルを選べます（一覧は ↻ で聞き直せます）。
+- **外す:** 接続済みプロバイダの行の「外す」で、キーもキーチェーンから消します。前の版で登録した DeepSeek のキーは、そのまま DeepSeek の接続として引き継ぎます。
+- **API でできること:** 会話だけです。ファイルの読み書きやコマンドの実行はしません。添えたフォルダやファイルはアプリが中身を読んで、文章として一緒に送ります（`src-tauri/src/attach.rs`。ホームフォルダか一時フォルダの中の文字のファイルだけ、1 ファイル 64 KB・全部で 400 KB まで。`.env`・鍵・隠しファイル・`node_modules` などは読みません）。送った分も料金に入ります。
+- **考えた中身:** DeepSeek・Qwen・OpenRouter などが返す考えた中身（`reasoning_content`・`reasoning`）と、Anthropic の thinking は「◯秒 考えました」で見られます。DeepSeek は入力欄の「考える深さ」で、考えない・低・高（標準）・最大 から選べます。
+- **料金:** それぞれのサービスの残高・利用枠から引かれます。
+- **キーチェーンの確認:** アプリを作り直したあと、最初に送るときに、Mac が「キーチェーンの情報を使おうとしています」と聞くことがあります。「常に許可」を選んでください。
+- **アイコン:** カスタム API 以外は、各サービスのロゴ（LobeHub Icons、MIT）を `src/assets/providers/` に入れて出しています（THIRD_PARTY_NOTICES.md）。
 
 ## チーム（司令塔とサブエージェント）
 
@@ -64,12 +71,12 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
   - サブを司令塔の欄へドラッグすると入れ替わります（サブのカードの 👑 でも同じ）。席のカードを一覧へドラッグするか、ごみ箱のボタンで外せます。
   - サブには「役割」（例: テストを書く係）を書けます。司令塔が分担を決めるときに読みます。
   - 「サブエージェントを同時に動かす」をオフにすると、1 人ずつ順番に作業します（同じフォルダのファイルを触る作業が重ならないので安全です）。同じサブに任せた作業は、オンでも順番に行います。
-  - DeepSeek は API キーを登録すると一覧に出ます。
+  - 一覧には、つないだプロバイダーだけが出ます（いちばん後ろの「プロバイダーを追加」からつなげます）。API の席は、席ごとにモデルを選べます。外したプロバイダーが席に残っていると、その席は休みます。
 - **動き方:**
   1. **計画:** 司令塔に、サブの一覧（名前・できること・役割）と依頼を渡し、だれに何を任せるかを JSON で出してもらいます。簡単な依頼なら、分けずに司令塔がそのまま答えます。
   2. **分担:** サブが 1 人ずつ作業カードの中で作業します。カードには、任された作業・考えた中身・ツール・許可カード・答えが出ます。作業中は開き、終わると閉じて答えの 1 行目だけ見せます。許可を待っているカードは必ず開きます。
   3. **まとめ:** 司令塔がサブの報告を読んで、最終的な答えを書きます。失敗したサブがあれば、そのことも伝えます。
-- **ファイルの作業:** Claude Code と Codex のサブは、ふだんと同じ作業フォルダ（プロジェクトの会話ならそのフォルダ）で、同じ「任せる範囲」で動きます。DeepSeek は会話だけなので、司令塔にはファイルの作業を任せないよう伝えています。
+- **ファイルの作業:** Claude Code と Codex のサブは、ふだんと同じ作業フォルダ（プロジェクトの会話ならそのフォルダ）で、同じ「任せる範囲」で動きます。Gemini CLI・Copilot CLI・Kiro も同じです。API は会話だけなので、司令塔にはファイルの作業を任せないよう伝えています。
 - **料金:** 1 回の依頼で、司令塔に 2 回（計画とまとめ）、サブに任せた作業の数だけ頼みます。それぞれの AI の利用枠・残高から引かれます。
 - **止める:** ■ で、動いているすべての AI を止めます。
 - **仕組み:** `src/lib/team.ts`（計画・分担・まとめ）、`src/components/agent/TeamEditor.tsx`（編成の画面）、`src/components/agent/PartList.tsx`（作業カード）。編成は設定と一緒に `localStorage` の `mac-agent-app:prefs` の `team` に保存します。Claude Code・Codex のセッションは「会話の id#席の id」ごとに分けています（`src/lib/acpProvider.ts` の `sessions`）。
@@ -131,7 +138,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **アクセントカラー:** ブルー、パープル、ピンク、レッド、オレンジ、イエロー、グリーン、グラファイトの 8 色。macOS のアクセントカラーと同じ並びです。ボタン、吹き出し、壁紙、最初の画面の光がまとめて変わります。
 - **入力:** 「⌘ + Enter で送る」をオンにすると、Enter は改行になります（長い文章を書くとき向け）。
 - **プロフィール:** サイドバーの一番下に出る名前を変えられます。
-- **API キー:** DeepSeek の API キーの登録・変更・削除（「DeepSeek を使う」を参照）。
+- **接続済みプロバイダ:** つないだ AI の一覧と、モデルの選択・外す。「プロバイダーを追加」で新しくつなぎます（「プロバイダーをつなぐ」を参照）。
 
 色を足すときは `src/lib/themes.ts` の `THEMES` に 1 行足します。大きさの段階は `src/lib/settings.ts` の `SCALES` で変えられます（Rust 側で受け付けるのは 80%〜160%）。
 
@@ -157,7 +164,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | SettingsDialog.tsx | 設定の画面 |
 | LayoutEditor.tsx | レイアウトのカスタマイズ（会話の欄と左のタブの幅） |
 | ModeSwitch.tsx | 入力欄の「AI に任せる範囲」 |
-| AgentModelPicker.tsx | Claude Code・Codex のモデルと考える深さ |
+| AgentModelPicker.tsx | エージェントのモデルと考える深さ |
 | Popover.tsx | 小さなメニュー（入力欄や左のタブの「…」で使う） |
 | PrintView.tsx | PDF で保存するときの見た目 |
 | PreviewPanel.tsx / ModelViewer.tsx | 3D モデルのプレビュー（右のパネルと、three.js で描く部分） |
@@ -168,7 +175,9 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | Sidebar.tsx | 会話の一覧とプロジェクト |
 | TeamEditor.tsx | チームの編成（司令塔とサブエージェントをドラッグで置く） |
 | PartList.tsx | 答えの部品を並べる。チームの作業カード（司令塔・サブ1人分）もここ |
-| ProviderBadge.tsx | AI ごとの目印（頭文字と色） |
+| ProviderBadge.tsx | AI ごとの目印（各社のアイコン。カスタム API はサーバーの印） |
+| AddProviderDialog.tsx | プロバイダーを追加（一覧と左の「接続」、いちばん下にカスタム API） |
+| ApiModelPicker.tsx | API のモデル選択（入力欄のチップ） |
 
 画面側（App.tsx）は Part というデータを部品に渡しているだけなので、部品ごとに入れ替えられます。
 ツールの種類（`kind`）と中身（`content` の `diff` / `terminal`）の形は、AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の `tool_call` に合わせてあります。
@@ -238,7 +247,7 @@ export const realProvider: AgentProvider = {
 };
 ```
 
-- **APIキーは画面側（JavaScript）に書かない**でください。Mac アプリでは `#[tauri::command]` を作って Rust 側から API を呼び、結果を画面に送るのが安全です。DeepSeek（`src-tauri/src/deepseek.rs` と `src/lib/deepseek.ts`）がその例で、キーはキーチェーンに入れ、答えは Channel で少しずつ画面へ流しています。
+- **APIキーは画面側（JavaScript）に書かない**でください。Mac アプリでは `#[tauri::command]` を作って Rust 側から API を呼び、結果を画面に送るのが安全です。API のプロバイダ（`src-tauri/src/api.rs` と `src/lib/api.ts`）がその例で、キーはキーチェーンに入れ、答えは Channel で少しずつ画面へ流しています。OpenAI 互換か Anthropic 互換の API なら、`api.rs` の `PRESETS` と `src/lib/catalog.ts` の `CATALOG` に 1 行ずつ足すだけでつなげます。
 - ブラウザだけで試す間は、自分の Mac で動かす小さなサーバーを経由させる方法もあります。
 
 ## ファイル構成
@@ -253,17 +262,20 @@ src/lib/team.ts         チーム（司令塔が計画 → サブが分担 → �
 src/lib/parts.ts        エージェントの知らせを答えの部品に反映する（作業カードの中も）
 src/lib/acp.ts          ACP（JSON-RPC）でエージェントとやりとりするつなぎ役
 src/lib/acpProvider.ts  Claude Code・Codex からの知らせを、画面の部品に置き換える
-src-tauri/src/agents.rs Claude Code・Codex の変換ツールを起動・停止し、1行ずつ受け渡す（決まったものだけ起動できる）
-src/lib/deepseek.ts     DeepSeek との会話と、API キーの登録状態
+src-tauri/src/agents.rs エージェント（Claude Code・Codex・Gemini CLI・Copilot CLI・Kiro・Devin）を起動・停止し、1行ずつ受け渡す（決まったものだけ起動できる）
+src/lib/catalog.ts      「プロバイダーを追加」に出す一覧（名前・アイコン・キーを作るページ）
+src/lib/connections.ts  つないだプロバイダの一覧（キーは持たない）と、つなぐ・外す
+src/lib/api.ts          API との会話
 src/lib/preview.ts      会話の中の 3D モデルと PDF を見つける・プレビューで開く
 src/lib/projects.ts     プロジェクト（フォルダごとの会話のまとまり）
 src/lib/agentConfig.ts  Claude Code・Codex の設定の選択肢（モデル・考える深さ・モード）
 src/lib/pdf.ts          答えや会話を PDF で保存する
 src-tauri/src/pdf.rs    PDF 用の見た目を、Mac の印刷の仕組みでファイルにする
-src-tauri/src/attach.rs 添えたフォルダの中身を読む（DeepSeek に渡す）
+src-tauri/src/attach.rs 添えたフォルダの中身を読む（API に渡す）
 src/lib/modelStage.ts   3D モデルを描く（three.js。読み込み・カメラ・光・影）
 src-tauri/src/preview.rs 3D モデルとその付属ファイルだけを画面に渡す（agent-preview://）
-src-tauri/src/deepseek.rs DeepSeek の API を呼ぶ（キーはキーチェーン、送り先は固定）
+src-tauri/src/api.rs    API を呼ぶ（OpenAI 互換・Anthropic 互換。キーはキーチェーン、送り先は固定）
+src/assets/providers/   プロバイダーのアイコン（LobeHub Icons）
 src/lib/settings.ts     設定（表示の大きさ・外観・色・送るキー・名前）の保存と反映
 src/lib/tokens.ts       コンテキストメーター用の、使った量の目安の計算
 src/lib/diff.ts         変更点を行ごとに比べる計算

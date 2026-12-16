@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { ProviderBadge } from "./ProviderBadge";
 import type { Model } from "../../lib/types";
 import { spring } from "../../lib/motion";
 import { formatTokens } from "../../lib/tokens";
@@ -9,13 +10,13 @@ import { formatTokens } from "../../lib/tokens";
 const noteOf = (m: Model) => `${m.note} · ${formatTokens(m.contextWindow)}`;
 
 // 入力欄の「＋」の横にあるモデル選択。メニューは上へふわっと広がる
-export function ModelPicker({ models, value, onChange }: { models: Model[]; value: string; onChange: (id: string) => void }) {
+export function ModelPicker({ models, value, onChange, onAddProvider }: { models: Model[]; value: string; onChange: (id: string) => void; /** 「プロバイダーを追加」を開く */ onAddProvider?: () => void }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   // メニューが入りきる高さ（ボタンより上の空き）。足りないときは中でスクロールする
   const [room, setRoom] = useState<number | undefined>(undefined);
   const ref = useRef<HTMLDivElement>(null);
-  const cur = models.find((m) => m.id === value) ?? models[0];
+  const cur = models.find((m) => m.id === value) ?? models[0] ?? { id: "", name: "AI を選ぶ", note: "", contextWindow: 0 };
   const toggle = () => {
     if (!open && ref.current) setRoom(Math.max(160, ref.current.getBoundingClientRect().top - 16));
     setOpen((o) => !o);
@@ -41,6 +42,7 @@ export function ModelPicker({ models, value, onChange }: { models: Model[]; valu
         aria-label={`モデルを選ぶ（いまは ${cur.name}）`}
         className="flex h-9 max-w-[min(200px,100%)] min-w-0 items-center gap-1 rounded-full px-2.5 text-[13.5px] font-medium text-mute transition-colors hover:bg-hover hover:text-ink"
       >
+        {cur.id && <ProviderBadge provider={cur.team ? "team" : cur.id} size={18} className="mr-0.5" />}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span key={cur.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="truncate">
             {cur.name}
@@ -76,6 +78,7 @@ export function ModelPicker({ models, value, onChange }: { models: Model[]; valu
                   className={`relative flex min-h-12 w-full items-center gap-3 rounded-[10px] px-3 py-1.5 text-left transition-colors ${hover === m.id ? "text-white" : ""}`}
                 >
                   {hover === m.id && <motion.span layoutId="model-hover" transition={spring} className="absolute inset-0 rounded-[10px] bg-accent" />}
+                  <ProviderBadge provider={m.team ? "team" : m.id} size={28} className="relative" />
                   <span className="relative min-w-0 flex-1">
                     <span className="block text-[14px] font-medium">{m.name}</span>
                     {/* 説明は1行に収める。入りきらないときは「…」にして、マウスを乗せると全部見える */}
@@ -85,6 +88,14 @@ export function ModelPicker({ models, value, onChange }: { models: Model[]; valu
                 </button>
               </motion.li>
             ))}
+            {onAddProvider && (
+              <li className="mt-1.5 border-t border-line pt-1.5">
+                <button type="button" onClick={() => { setOpen(false); onAddProvider(); }} className="flex min-h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[14px] font-medium text-accent hover:bg-hover">
+                  <span className="grid size-7 place-items-center rounded-[28%] bg-accent/12"><Plus className="size-4" /></span>
+                  プロバイダーを追加…
+                </button>
+              </li>
+            )}
           </motion.ul>
         )}
       </AnimatePresence>

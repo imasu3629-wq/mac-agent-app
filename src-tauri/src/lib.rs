@@ -2,8 +2,8 @@
 // ここに #[tauri::command] を作って Rust 側から API を呼ぶのが安全です。
 
 mod agents;
+mod api;
 mod attach;
-mod deepseek;
 mod pdf;
 mod preview;
 
@@ -70,10 +70,10 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        // この Mac の Claude Code と Codex を動かす（src/agents.rs）
+        // AI エージェント（Claude Code・Codex・Gemini CLI・Copilot CLI・Kiro CLI・Devin）を動かす（src/agents.rs）
         .manage(agents::Agents::default())
-        // DeepSeek の API（src/deepseek.rs）。キーはキーチェーンに入れる
-        .manage(deepseek::DeepSeek::default())
+        // API キーで使う AI とカスタム API（src/api.rs）。キーはキーチェーンに入れる
+        .manage(api::Api::default())
         // 3D モデルのプレビュー（src/preview.rs）。決まった種類のファイルだけを画面に渡す
         .manage(preview::Preview::default())
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::handle)
@@ -85,11 +85,12 @@ pub fn run() {
             agents::agent_stop,
             agents::agent_default_cwd,
             agents::agent_check_cwd,
-            deepseek::deepseek_key_status,
-            deepseek::deepseek_set_key,
-            deepseek::deepseek_delete_key,
-            deepseek::deepseek_chat,
-            deepseek::deepseek_cancel,
+            api::api_connect,
+            api::api_connect_custom,
+            api::api_models,
+            api::api_disconnect,
+            api::api_chat,
+            api::api_cancel,
             preview::preview_info,
             attach::attach_read,
             pdf::pdf_save

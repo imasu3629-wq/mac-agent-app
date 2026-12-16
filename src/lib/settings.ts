@@ -55,8 +55,8 @@ export const SIDE_WIDTH = { min: 220, max: 420, step: 4, base: 268 } as const;
 const clampTo = (v: unknown, r: { min: number; max: number; base: number }) =>
   typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(r.max, Math.max(r.min, v))) : r.base;
 const strings = (v: unknown): Partial<Record<AgentKind, string>> => {
-  const out: Partial<Record<AgentKind, string>> = {};
-  if (v && typeof v === "object") for (const k of ["claude", "codex"] as const) { const x = (v as Record<string, unknown>)[k]; if (typeof x === "string" && x) out[k] = x; }
+  const out: Partial<Record<string, string>> = {};
+  if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) if (typeof x === "string" && x) out[k] = x;
   return out;
 };
 
@@ -71,7 +71,10 @@ const slot = (v: unknown): TeamSlot | null => {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   if (typeof o.id !== "string" || !o.id || typeof o.provider !== "string" || !o.provider) return null;
-  return { id: o.id, provider: o.provider, ...(typeof o.role === "string" && o.role ? { role: o.role.slice(0, ROLE_MAX) } : {}) };
+  // 前の版の「deepseek-flash」などは、DeepSeek につないでそのモデルを使う席にする
+  const old = /^deepseek-/.test(o.provider) ? o.provider : null;
+  const model = old ?? (typeof o.model === "string" && o.model ? o.model : undefined);
+  return { id: o.id, provider: old ? "deepseek" : o.provider, ...(model ? { model } : {}), ...(typeof o.role === "string" && o.role ? { role: o.role.slice(0, ROLE_MAX) } : {}) };
 };
 function teamOf(v: unknown): TeamConfig {
   if (!v || typeof v !== "object") return DEFAULT_TEAM;
@@ -121,7 +124,8 @@ function load(): Settings {
     name: typeof pref.name === "string" ? pref.name.slice(0, NAME_MAX) : "j",
     cwd: typeof pref.cwd === "string" ? pref.cwd : "",
     agentMode: AGENT_MODES.some((m) => m.id === pref.agentMode) ? (pref.agentMode as AgentMode) : "ask",
-    model: typeof pref.model === "string" ? pref.model : "",
+    // 前の版の「deepseek-flash」などは、DeepSeek にする
+    model: typeof pref.model === "string" ? pref.model.replace(/^deepseek-.*/, "deepseek") : "",
     agentModels: strings(pref.agentModels),
     agentEffort: strings(pref.agentEffort),
     deepseekEffort: DEEPSEEK_EFFORTS.some((e) => e.id === pref.deepseekEffort) ? (pref.deepseekEffort as DeepSeekEffort) : "high",

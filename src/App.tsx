@@ -23,14 +23,16 @@ import { exportPdf } from "./lib/pdf";
 import { provider } from "./lib/provider";
 import type { AgentEvent, ApprovalAnswer, Attachment, Conversation, Message, Part } from "./lib/types";
 import { addApproval, applyEvent, mapDeep, settleParts } from "./lib/parts";
-import { baseModel } from "./lib/models";
+import { baseModel, useConnectedModels } from "./lib/models";
+import { TEAM_MODEL } from "./lib/team";
 import { slotNames } from "./lib/team";
 import { cn, uid } from "./lib/utils";
 import { ease, soft, spring } from "./lib/motion";
 import { MOD, isTauri } from "./lib/env";
 import { AGENT_MODES, SIDE_WIDTH, getSettings, stepScale, updateSettings, useSettings } from "./lib/settings";
 import { AGENT_NAMES } from "./lib/acpProvider";
-import { DEEPSEEK_NAME, getDeepSeekKey, useDeepSeekKey } from "./lib/deepseek";
+import { connectionName } from "./lib/connections";
+import { AddProviderDialog } from "./components/agent/AddProviderDialog";
 import { notify } from "./lib/notify";
 import { conversationUsage } from "./lib/tokens";
 
@@ -118,42 +120,41 @@ function MessageActions({ text, onRetry, onPdf }: { text: string; onRetry: () =>
 export default function App() {
   const [convs, setConvs] = useState<Conversation[]>(load);
   const [activeId, setActiveId] = useState(() => convs[0].id);
-  // 選んだ AI は覚えておく（最初は Claude Code）
-  const [model, setModelState] = useState(() => {
-    const saved = getSettings().model;
-    return provider.models.some((m) => m.id === saved) ? saved : provider.models[0].id;
-  });
+  // 選んだ AI は覚えておく。つながっていない AI なら、つながっている最初の AI を使う
+  const [picked, setPicked] = useState(() => getSettings().model);
+  const [addOpen, setAddOpen] = useState(false);
   const setModel = (id: string) => {
-    setModelState(id);
+    setPicked(id);
     updateSettings({ model: id });
-    // キーがまだなら、登録する場所へ案内する
-    const picked = provider.models.find((m) => m.id === id);
-    const team = getSettings().team;
-    const usesDeepSeek = picked?.api === "deepseek" || (picked?.team && [team.lead, ...team.subs].some((s) => baseModel(s?.provider)?.api === "deepseek"));
-    if (usesDeepSeek && getDeepSeekKey() === null) {
-      notify({ kind: "info", title: "DeepSeek の API キーが未登録です", detail: "設定の「API キー」で登録すると使えます。", action: { label: "設定を開く", run: () => setSettingsOpen(true) } });
+    // チームの席に、もうつながっていない AI が残っていたら知らせる
+    if (id === TEAM_MODEL.id) {
+      const t = getSettings().team;
+      const gone = [t.lead, ...t.subs].filter((s) => s && !baseModel(s.provider));
+      if (gone.length) notify({ kind: "info", title: "チームに外したプロバイダーが残っています", detail: `${gone.map((s) => connectionName(s!.provider)).join("・")} はつながっていないので、その席は休みます。`, action: { label: "チームを開く", run: () => setTeamOpen(true) } });
     }
   };
   const settings = useSettings();
-  const deepseekKey = useDeepSeekKey();
+  const connected = useConnectedModels();
+  const noProvider = connected.length === 0;
   const team = settings.team;
   const teamNames = useMemo(() => slotNames(team), [team]);
-  const leadModel = baseModel(team.lead?.provider);
+  const leadModel = connected.find((m) => m.id === team.lead?.provider);
   const leadName = team.lead ? teamNames.get(team.lead.id) ?? leadModel?.name ?? "" : "";
-  // キーが未登録なら、メニューの説明でそう知らせる。チームは、いまの編成を説明に出す
+  // チームは、いまの編成を説明に出す
   const models = useMemo(
-    () => provider.models.map((m) =>
-      m.api === "deepseek" && deepseekKey === null ? { ...m, note: "API キーが未登録です（設定で登録）" }
-      : m.team ? { ...m, contextWindow: leadModel?.contextWindow ?? m.contextWindow, note: team.lead ? `司令塔 ${leadName}・サブ ${team.subs.length} 人` : "司令塔が未設定です（設定の「チーム」で置く）" }
-      : m),
-    [deepseekKey, team, leadModel, leadName],
+    () => [
+      ...connected,
+      { ...TEAM_MODEL, contextWindow: leadModel?.contextWindow ?? TEAM_MODEL.contextWindow, note: team.lead ? `司令塔 ${leadName}・サブ ${team.subs.length} 人` : "司令塔が未設定です（設定の「チーム」で置く）" },
+    ],
+    [connected, team, leadModel, leadName],
   );
+  const model = models.some((m) => m.id === picked) ? picked : models[0].id;
   const current = models.find((m) => m.id === model) ?? models[0];
   const isTeam = !!current.team;
-  // チームのとき、ファイルを扱える AI（Claude Code・Codex）が1人でもいるか
-  const teamHasAgent = isTeam && [team.lead, ...team.subs].some((s) => !!baseModel(s?.provider)?.agent);
+  // チームのとき、ファイルを扱える AI（エージェント）が1人でもいるか
+  const teamHasAgent = isTeam && [team.lead, ...team.subs].some((s) => !!connected.find((m) => m.id === s?.provider)?.agent);
   const agentName = current.agent ? AGENT_NAMES[current.agent] : null;
-  const apiName = current.api === "deepseek" ? DEEPSEEK_NAME : null;
+  const apiName = current.api ? connectionName(current.api) : null;
   const [teamOpen, setTeamOpen] = useState(false);
   const projects = useProjects();
   const [busy, setBusy] = useState(false);
@@ -500,6 +501,7 @@ export default function App() {
       agent={current.agent}
       team={isTeam ? { lead: team.lead?.provider, subs: team.subs.length, hasAgent: teamHasAgent } : undefined}
       onOpenTeam={() => setTeamOpen(true)}
+      onAddProvider={() => setAddOpen(true)}
     />
   );
 
@@ -728,7 +730,9 @@ export default function App() {
                       {composer()}
                     </motion.div>
                     <p className="mt-1.5 truncate text-center text-[11.5px] text-mute" title={project?.path ?? (settings.cwd || undefined)}>
-                      {isTeam
+                      {noProvider && !team.lead
+                        ? "AI がまだつながっていません。設定の「接続済みプロバイダ」で「プロバイダーを追加」からつないでください。"
+                        : isTeam
                         ? team.lead
                           ? `チーム：司令塔の ${leadName} が計画し、${team.subs.length ? `サブ ${team.subs.length} 人（${team.subs.map((x) => teamNames.get(x.id)).join("・")}）に${team.parallel ? "同時に" : "順番に"}任せます。` : "ひとりで答えます（サブはまだいません）。"}${teamHasAgent ? `ファイルの作業は${project ? "プロジェクト" : ""}「${workFolder}」フォルダで行います。` : ""}`
                           : "チームの司令塔が決まっていません。入力欄のチームのボタンから編成してください。"
@@ -758,8 +762,9 @@ export default function App() {
         </AnimatePresence>
         <LayoutEditor open={layoutOpen} onClose={() => setLayoutOpen(false)} />
         <Toaster />
-        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onCustomizeLayout={() => { setSettingsOpen(false); setLayoutOpen(true); }} onOpenTeam={() => { setSettingsOpen(false); setTeamOpen(true); }} />
-        <TeamEditor open={teamOpen} onClose={() => setTeamOpen(false)} using={isTeam} onUse={() => { setModel("team"); setTeamOpen(false); }} />
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onAddProvider={() => setAddOpen(true)} onCustomizeLayout={() => { setSettingsOpen(false); setLayoutOpen(true); }} onOpenTeam={() => { setSettingsOpen(false); setTeamOpen(true); }} />
+        <TeamEditor open={teamOpen} onClose={() => setTeamOpen(false)} using={isTeam} onUse={() => { setModel("team"); setTeamOpen(false); }} onAddProvider={() => setAddOpen(true)} />
+        <AddProviderDialog open={addOpen} onClose={() => setAddOpen(false)} />
         <PrintView />
       </motion.div>
       </div>

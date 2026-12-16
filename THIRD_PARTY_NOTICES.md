@@ -53,3 +53,34 @@ MIT ライセンスの本文は、上の affectUI の項と同じです。Apache
 |---|---|---|---|
 | KaTeX 0.19.1（https://katex.org） | 数式（LaTeX）の表示と、その文字（フォント） | MIT | Copyright (c) 2013-2020 Khan Academy and other contributors |
 | remark-math 6 / rehype-katex 7（https://github.com/remarkjs/remark-math） | Markdown の中の数式を見つけて KaTeX に渡す | MIT | Copyright (c) Junyoung Choi, Titus Wormer and contributors |
+
+## LobeHub Icons（プロバイダーのアイコン）
+
+- 使っている場所: `src/assets/providers/*.svg`（「プロバイダーを追加」の一覧、接続済みプロバイダ、入力欄のメニュー、チームの席に出るアイコン）
+- 入手元: npm の `@lobehub/icons-static-svg@1.107.0`（https://github.com/lobehub/lobe-icons ）。SVG をそのまま写しています（ファイル名だけ変えています）
+- ライセンス: MIT
+- 各ロゴは、それぞれの会社の商標です。どのサービスにつなぐかを見分けるためだけに使っています
+
+```
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

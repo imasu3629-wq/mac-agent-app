@@ -3,13 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Check, Crown, Folder, KeyRound, LayoutPanelLeft, Monitor, Moon, RotateCcw, Sun, Users, X } from "lucide-react";
+import { Check, Crown, Folder, LayoutPanelLeft, Monitor, Moon, Plus, RefreshCw, RotateCcw, Sun, Users, X } from "lucide-react";
 import { MODES, THEMES } from "../../lib/themes";
 import { AGENT_MODES, CHAT_WIDTH, NAME_MAX, SCALES, SCALE_NAMES, SIDE_WIDTH, updateSettings, useSettings } from "../../lib/settings";
 import { MOD, isTauri } from "../../lib/env";
 import { notify } from "../../lib/notify";
-import { openExternal } from "../../lib/openExternal";
-import { DEEPSEEK_KEYS_URL, deleteDeepSeekKey, refreshDeepSeekKey, saveDeepSeekKey, useDeepSeekKey } from "../../lib/deepseek";
+import { connectionName, disconnect, refreshModels, setConnectionModel, useConnections, type Connection } from "../../lib/connections";
+import { providerDef, isCustomId } from "../../lib/catalog";
 import { cn } from "../../lib/utils";
 import { spring } from "../../lib/motion";
 import { slotNames } from "../../lib/team";
@@ -22,7 +22,7 @@ const MODE_ICON = { auto: Monitor, light: Sun, dark: Moon } as const;
 const pct = (s: number) => `${Math.round(s * 100)}%`;
 
 // 設定の画面。ウィンドウの中央にガラスの板が浮かぶ。Esc か外側のクリックで閉じる
-export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam }: { open: boolean; onClose: () => void; /** レイアウトのカスタマイズを開く */ onCustomizeLayout: () => void; /** チームの編成を開く */ onOpenTeam: () => void }) {
+export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam, onAddProvider }: { open: boolean; onClose: () => void; /** レイアウトのカスタマイズを開く */ onCustomizeLayout: () => void; /** チームの編成を開く */ onOpenTeam: () => void; /** 「プロバイダーを追加」を開く */ onAddProvider: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // 親が描き直すたびに新しい関数が来ても、開閉の処理をやり直さないように ref で持つ
@@ -80,9 +80,9 @@ export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam }:
               </motion.button>
             </div>
             <div className="space-y-5">
+              <ProvidersSection onAdd={onAddProvider} />
               <TeamSection onOpen={onOpenTeam} />
               <AgentSection />
-              <ApiKeySection />
               <ScaleSection />
               <LayoutSection onCustomize={onCustomizeLayout} />
               <AppearanceSection />
@@ -346,7 +346,7 @@ function AgentSection() {
   const pretty = home ? "~" + shown.slice(home.length) : shown;
   const mode = AGENT_MODES.find((m) => m.id === agentMode) ?? AGENT_MODES[0];
   return (
-    <Section title="AI の作業（Claude Code・Codex）">
+    <Section title="AI エージェントの作業（Claude Code・Codex など）">
       <div className="space-y-3 rounded-[18px] bg-hover px-4 py-3">
         <div>
           <p className="text-[14px] font-medium">作業フォルダ</p>
@@ -380,121 +380,98 @@ function AgentSection() {
   );
 }
 
-// API キーで使う AI（いまは DeepSeek）。キーは Mac のキーチェーンに入れ、画面には「sk-…末尾4文字」だけを出す
-function ApiKeySection() {
-  const key = useDeepSeekKey();
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
-  const [error, setError] = useState("");
-  const [editing, setEditing] = useState(false);
+// 接続済みのプロバイダ。つないだものだけを出す。新しくつなぐのは「プロバイダーを追加」から
+function ProvidersSection({ onAdd }: { onAdd: () => void }) {
+  const list = useConnections();
+  return (
+    <Section
+      title="接続済みプロバイダ"
+      aside={
+        <button type="button" onClick={onAdd} className="flex min-h-7 items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold text-accent hover:bg-hover">
+          <Plus className="size-3.5" strokeWidth={2.6} />プロバイダーを追加
+        </button>
+      }
+    >
+      {list.length ? (
+        <ul className="overflow-hidden rounded-[18px] bg-hover">
+          {list.map((c, i) => <li key={c.id} className={cn(i > 0 && "border-t border-line")}><ProviderItem c={c} /></li>)}
+        </ul>
+      ) : (
+        <button type="button" onClick={onAdd} className="flex w-full flex-col items-center gap-1 rounded-[18px] border-2 border-dashed border-line px-4 py-5 text-center hover:border-accent/50">
+          <span className="flex items-center gap-1 text-[14px] font-semibold text-accent"><Plus className="size-4" />プロバイダーを追加</span>
+          <span className="text-[12px] text-mute">Claude Code・Codex・OpenAI・Gemini などをつなぐと、ここに出ます。</span>
+        </button>
+      )}
+    </Section>
+  );
+}
+
+function ProviderItem({ c }: { c: Connection }) {
+  const def = providerDef(c.id);
   const [confirming, setConfirming] = useState(false);
-  const inputId = useId();
-  const registered = typeof key === "string";
-  const showForm = isTauri && (!registered || editing);
-
-  // 開くたびに、キーチェーンの様子を確かめ直す（中身は読まないので、Mac の許可の画面は出ない）
-  useEffect(() => { void refreshDeepSeekKey(); }, []);
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const k = value.trim();
-    if (!k || busy) return;
-    setBusy("save");
-    setError("");
+  const [busy, setBusy] = useState<"refresh" | "remove" | null>(null);
+  const name = connectionName(c);
+  const isApi = !def?.agent;
+  const sub = def?.agent
+    ? `AI エージェント${def.group === "cloud" ? "（クラウド）" : "（この Mac）"}${c.masked ? `・キー ${c.masked}` : ""}`
+    : [isCustomId(c.id) ? c.custom?.base : def?.group === "local" ? "この Mac" : null, c.masked ? `キー ${c.masked}` : null].filter(Boolean).join("・");
+  const refresh = async () => {
+    setBusy("refresh");
     try {
-      const masked = await saveDeepSeekKey(k);
-      setValue("");
-      setEditing(false);
-      notify({ kind: "success", title: "DeepSeek の API キーを登録しました", detail: `${masked} をキーチェーンに保存しました。` });
-    } catch (err) {
-      setError(String(err));
+      const m = await refreshModels(c.id);
+      notify({ kind: "success", title: `${name} のモデルを読み直しました`, detail: `${m.length} 個` });
+    } catch (e) {
+      notify({ kind: "error", title: "モデルの一覧を読めませんでした", detail: String(e) });
     } finally {
       setBusy(null);
     }
   };
   const remove = async () => {
-    setBusy("delete");
-    setError("");
+    setBusy("remove");
     try {
-      await deleteDeepSeekKey();
-      setConfirming(false);
-      notify({ kind: "info", title: "DeepSeek の API キーを削除しました" });
-    } catch (err) {
-      setError(String(err));
-    } finally {
+      await disconnect(c.id);
+      notify({ kind: "info", title: `${name} を外しました`, detail: c.masked ? "キーチェーンのキーも消しました。" : undefined });
+    } catch (e) {
+      notify({ kind: "error", title: "外せませんでした", detail: String(e) });
       setBusy(null);
     }
   };
-  const cancelEdit = () => { setEditing(false); setValue(""); setError(""); };
-  const plain = "min-h-8 shrink-0 rounded-full px-3 text-[13px] font-medium hover:bg-bg/60 disabled:opacity-40";
-
   return (
-    <Section title="API キー">
-      <div className="space-y-2.5 rounded-[18px] bg-hover px-4 py-3">
-        <div className="flex items-center gap-2">
-          <KeyRound className="size-4 shrink-0 text-accent" />
-          <p className="flex-1 text-[14px] font-medium">DeepSeek</p>
-          {registered ? (
-            <span className="flex items-center gap-1.5 text-[12.5px] text-mute">
-              <span className="size-2 rounded-full bg-ok" aria-hidden />
-              登録済み{key && <span className="font-mono text-ink">{key}</span>}
-            </span>
-          ) : key === null ? (
-            <span className="text-[12.5px] text-mute">未登録</span>
-          ) : null}
+    <div className="px-3.5 py-2.5">
+      <div className="flex items-center gap-2.5">
+        <ProviderBadge provider={c.id} size={32} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-medium">{name}</p>
+          {sub && <p className="truncate font-mono text-[11.5px] text-mute" title={sub}>{sub}</p>}
         </div>
-        <p className="text-[12px] leading-snug text-mute">
-          キーは Mac のキーチェーンに保存し、画面には末尾の4文字だけを出します。DeepSeek とは会話だけで、ファイルの操作はしません。使った分は DeepSeek の残高から引かれます。
-        </p>
-        {showForm && (
-          <form onSubmit={save} className="flex items-center gap-2">
-            <label htmlFor={inputId} className="sr-only">DeepSeek の API キー</label>
-            <span className="flex min-h-9 min-w-0 flex-1 items-center rounded-[10px] bg-bg/70 px-2.5 shadow-[0_0_0_0.5px_var(--line)] ring-accent/45 focus-within:ring-2">
-              <input
-                id={inputId}
-                type="password"
-                value={value}
-                onChange={(e) => { setValue(e.target.value); setError(""); }}
-                placeholder="sk- で始まるキーを貼り付け"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                autoFocus={editing}
-                disabled={busy === "save"}
-                className="w-full bg-transparent py-1.5 font-mono text-[13px] outline-none placeholder:font-sans placeholder:text-faint"
-              />
-            </span>
-            <button type="submit" disabled={!value.trim() || !!busy} className="min-h-9 shrink-0 rounded-full bg-accent px-3.5 text-[13px] font-medium text-white disabled:opacity-40">
-              {busy === "save" ? "確かめています…" : "登録"}
-            </button>
-            {editing && <button type="button" onClick={cancelEdit} className={plain}>やめる</button>}
-          </form>
+        {!confirming && (
+          <button type="button" onClick={() => setConfirming(true)} className="min-h-8 shrink-0 rounded-full px-2.5 text-[12.5px] font-medium text-bad hover:bg-bg/60">外す</button>
         )}
-        {error && <p role="alert" className="px-0.5 text-[12px] leading-snug text-bad">{error}</p>}
-        <div className="-mx-1 flex flex-wrap items-center gap-1">
-          {registered && !editing && !confirming && (
-            <>
-              <button type="button" onClick={() => { setEditing(true); setError(""); }} className={plain}>キーを変える</button>
-              <button type="button" onClick={() => setConfirming(true)} className={cn(plain, "text-bad")}>削除</button>
-            </>
-          )}
-          {confirming && (
-            <>
-              <span className="px-2 text-[12.5px]">キーチェーンから削除しますか？</span>
-              <button type="button" onClick={remove} disabled={!!busy} className="min-h-8 shrink-0 rounded-full bg-bad px-3 text-[13px] font-medium text-white disabled:opacity-40">
-                {busy === "delete" ? "削除しています…" : "削除する"}
-              </button>
-              <button type="button" onClick={() => setConfirming(false)} disabled={!!busy} className={plain}>やめる</button>
-            </>
-          )}
-          {!isTauri && <span className="px-2 text-[12.5px] text-mute">Mac アプリでだけ登録できます。</span>}
-          <span className="flex-1" />
-          <button type="button" onClick={() => void openExternal(DEEPSEEK_KEYS_URL)} className={cn(plain, "flex items-center gap-0.5 text-accent")}>
-            キーを作る<ArrowUpRight className="size-3.5" />
+      </div>
+      {isApi && (
+        <div className="mt-2 flex items-center gap-2 pl-[42px]">
+          <label className="text-[12px] text-mute" htmlFor={`model-${c.id}`}>モデル</label>
+          <select
+            id={`model-${c.id}`}
+            value={c.model ?? ""}
+            onChange={(e) => setConnectionModel(c.id, e.target.value)}
+            className={cn("min-h-8 min-w-0 flex-1 rounded-[9px] bg-bg/70 px-2 font-mono text-[12.5px] shadow-[0_0_0_0.5px_var(--line)] outline-none focus:ring-2 focus:ring-accent/45", !c.model && "text-bad")}
+          >
+            {!c.model && <option value="">モデルを選んでください</option>}
+            {(c.models ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <button type="button" onClick={refresh} disabled={!!busy || !isTauri} title="モデルの一覧を読み直す" aria-label={`${name} のモデルの一覧を読み直す`} className="grid size-8 shrink-0 place-items-center rounded-full text-mute hover:bg-bg/60 hover:text-ink disabled:opacity-40">
+            <RefreshCw className={cn("size-3.5", busy === "refresh" && "animate-spin")} />
           </button>
         </div>
-      </div>
-    </Section>
+      )}
+      {confirming && (
+        <div className="mt-2 flex flex-wrap items-center gap-1 pl-[42px]">
+          <span className="mr-1 text-[12.5px]">{c.masked ? "外して、キーチェーンのキーも消しますか？" : "一覧から外しますか？"}</span>
+          <button type="button" onClick={remove} disabled={!!busy} className="min-h-8 rounded-full bg-bad px-3 text-[12.5px] font-medium text-white disabled:opacity-40">{busy === "remove" ? "外しています…" : "外す"}</button>
+          <button type="button" onClick={() => setConfirming(false)} disabled={!!busy} className="min-h-8 rounded-full px-3 text-[12.5px] font-medium hover:bg-bg/60">やめる</button>
+        </div>
+      )}
+    </div>
   );
 }

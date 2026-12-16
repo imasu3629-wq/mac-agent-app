@@ -72,10 +72,8 @@ export type Conversation = { id: string; title: string; messages: Message[]; upd
 /** フォルダごとに会話をまとめる単位。AI はそのフォルダで作業する */
 export type Project = { id: string; name: string; path: string; createdAt: number; collapsed?: boolean };
 
-/** この Mac で動かす本物の AI */
-export type AgentKind = "claude" | "codex";
-/** API キーで使う AI（会話だけ。ファイルの操作やコマンドの実行はしない） */
-export type ApiKind = "deepseek";
+/** ACP で動かす AI エージェント（src-tauri/src/agents.rs の AGENTS と同じ名前） */
+export type AgentKind = "claude" | "codex" | "gemini" | "copilot" | "kiro" | "devin";
 
 /** contextWindow: 一度に覚えていられる量（トークン）。コンテキストメーターの分母 */
 export type Model = {
@@ -85,19 +83,21 @@ export type Model = {
   contextWindow: number;
   /** メニューの見出し（例: この Mac の AI / API キーで使う AI） */
   group?: string;
-  /** 本物の AI のとき */
+  /** AI エージェントのとき */
   agent?: AgentKind;
-  /** API キーで使う AI のとき */
-  api?: ApiKind;
+  /** API キーで使う AI のとき。接続の id（openai・custom-… など）。会話だけで、ファイルの操作やコマンドの実行はしない */
+  api?: string;
+  /** API のとき、いま選んでいるモデル */
+  apiModel?: string;
   /** 司令塔とサブエージェントで分担する「チーム」のとき */
   team?: boolean;
 };
 
 /**
- * チームの席（司令塔か、サブエージェント1人分）。provider は Model の id（claude・codex・deepseek-flash など）。
+ * チームの席（司令塔か、サブエージェント1人分）。provider は接続の id（claude・openai・custom-… など）。
  * 同じ AI を何度置いてもよい。席ごとに id が違うので、それぞれ別の会話（セッション）として動く
  */
-export type TeamSlot = { id: string; provider: string; /** 役割のメモ（任意）。司令塔が分担を決めるときに読む */ role?: string };
+export type TeamSlot = { id: string; provider: string; /** API のとき、この席だけで使うモデル（空なら接続で選んでいるモデル） */ model?: string; /** 役割のメモ（任意）。司令塔が分担を決めるときに読む */ role?: string };
 export type TeamConfig = { lead: TeamSlot | null; subs: TeamSlot[]; /** サブを同時に動かすか（false なら1人ずつ順番に） */ parallel: boolean };
 
 // エージェントから画面への知らせ

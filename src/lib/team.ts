@@ -5,8 +5,9 @@
 //   3. まとめ 司令塔が報告を読んで、ユーザーへの答えを書く（いちばん外に答えとして流す）
 //
 // 席ごとに会話（セッション）を分けるので、司令塔とサブに同じ AI を置いても、サブに同じ AI を何人置いても動く。
-// Claude Code・Codex はセッションのキーに「会話の id#席の id」を使い、DeepSeek は毎回の依頼が別々なので、そのまま並べて動かせる。
-import { BASE_MODELS, baseModel, runModel } from "./models";
+// AI エージェントはセッションのキーに「会話の id#席の id」を使い、API の AI は毎回の依頼が別々なので、そのまま並べて動かせる。
+import { baseModel, runModel } from "./models";
+import { connectionName } from "./connections";
 import { getSettings } from "./settings";
 import type { AgentContext, AgentEvent, DelegateStatus, Message, Model, TeamConfig, TeamSlot } from "./types";
 import { uid } from "./utils";
@@ -30,7 +31,7 @@ export function slotNames(team: TeamConfig): Map<string, string> {
   for (const s of all) {
     const n = (seen.get(s.provider) ?? 0) + 1;
     seen.set(s.provider, n);
-    const base = baseModel(s.provider)?.name ?? s.provider;
+    const base = connectionName(s.provider) || s.provider;
     out.set(s.id, (total.get(s.provider) ?? 0) > 1 ? `${base} ${n}` : base);
   }
   return out;
@@ -40,6 +41,8 @@ export function slotNames(team: TeamConfig): Map<string, string> {
 const canUseFiles = (m: Model) => !!m.agent;
 const abilityOf = (m: Model) =>
   canUseFiles(m) ? "作業フォルダのファイルを読み書きし、コマンドを実行できる" : "文章で考えて答えるだけ（ファイルやコマンドは使えない。添えたファイルの中身は読める）";
+/** 席で使うモデルの名前（API のときだけ） */
+const modelOf = (slot: TeamSlot, m: Model) => (m.api ? slot.model || m.apiModel : undefined);
 
 type Member = { key: string; slot: TeamSlot; model: Model; name: string };
 type Task = { member: Member; title: string; task: string };
@@ -51,7 +54,7 @@ const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) + "\n…（
 /** 司令塔への「計画を立てて」の依頼 */
 function planPrompt(prompt: string, members: Member[]): string {
   const roster = members
-    .map((m) => `- id: ${m.key} ／ 名前: ${m.name} ／ できること: ${abilityOf(m.model)}${m.slot.role ? ` ／ 役割: ${m.slot.role}` : ""}`)
+    .map((m) => `- id: ${m.key} ／ 名前: ${m.name}${modelOf(m.slot, m.model) ? `（モデル: ${modelOf(m.slot, m.model)}）` : ""} ／ できること: ${abilityOf(m.model)}${m.slot.role ? ` ／ 役割: ${m.slot.role}` : ""}`)
     .join("\n");
   return [
     "あなたは AI チームの司令塔です。いまは計画を立てる段階です。ユーザーの依頼を、下のサブエージェントに分けて任せる計画を立ててください。",
@@ -154,17 +157,22 @@ export async function runTeam(prompt: string, history: Message[], ctx: AgentCont
   const names = slotNames(team);
   const lead = team.lead;
   const leadModel = baseModel(lead?.provider);
-  if (!lead || !leadModel) throw new Error("チームの司令塔が決まっていません。設定の「チーム」で、司令塔の欄に AI を 1 つ置いてください。");
+  if (!lead) throw new Error("チームの司令塔が決まっていません。設定の「チーム」で、司令塔の欄に AI を 1 つ置いてください。");
+  if (!leadModel) throw new Error(`司令塔の ${connectionName(lead.provider) || lead.provider} がつながっていません。設定の「接続済みプロバイダ」でつなぐか、チームの編成で司令塔を置き直してください。`);
+  const runLead = (p: string, h: Message[], c: AgentContext) => runModel(leadModel, p, h, c, lead.model);
   const leadName = names.get(lead.id) ?? leadModel.name;
   const leadConv = `${ctx.conversationId}#${lead.id}`;
 
+  // つながっていない AI の席は飛ばす
   const members: Member[] = team.subs.flatMap((slot, i) => {
     const model = baseModel(slot.provider);
     return model ? [{ key: `s${i + 1}`, slot, model, name: names.get(slot.id) ?? model.name }] : [];
   });
+  const skipped = team.subs.filter((s) => !baseModel(s.provider));
+  if (skipped.length) ctx.emit({ type: "notice", kind: "info", title: "つながっていないサブを飛ばしました", detail: skipped.map((s) => connectionName(s.provider) || s.provider).join("、") });
   // サブがいなければ、司令塔だけで答える
   if (!members.length) {
-    return runModel(leadModel, prompt, history, { ...ctx, conversationId: leadConv });
+    return runLead(prompt, history, { ...ctx, conversationId: leadConv });
   }
 
   // ---- 1. 計画 ----
@@ -173,7 +181,7 @@ export async function runTeam(prompt: string, history: Message[], ctx: AgentCont
   card(planCard, { role: "lead", name: leadName, provider: leadModel.id, title: "計画を立てています", status: "running" });
   let planText = "";
   try {
-    await runModel(leadModel, planPrompt(prompt, members), history, scoped(ctx, planCard, leadConv, { showText: false, collect: (t) => { planText += t; }, usage: true }));
+    await runLead(planPrompt(prompt, members), history, scoped(ctx, planCard, leadConv, { showText: false, collect: (t) => { planText += t; }, usage: true }));
   } catch (e) {
     card(planCard, { status: isAbort(e) ? "stopped" : "error", error: isAbort(e) ? undefined : e instanceof Error ? e.message : String(e) });
     throw e;
@@ -190,7 +198,7 @@ export async function runTeam(prompt: string, history: Message[], ctx: AgentCont
       return;
     }
     // 何も返ってこなかったら、ふつうに頼み直す
-    return runModel(leadModel, prompt, history, { ...ctx, conversationId: leadConv });
+    return runLead(prompt, history, { ...ctx, conversationId: leadConv });
   }
 
   const tasks: Task[] = plan.tasks.map((t) => ({ member: members.find((m) => m.key === t.agent)!, title: t.title, task: t.task }));
@@ -216,7 +224,7 @@ export async function runTeam(prompt: string, history: Message[], ctx: AgentCont
     let text = "";
     card(id, { status: "running" });
     try {
-      await runModel(t.member.model, taskPrompt(prompt, t), [], scoped(ctx, id, `${ctx.conversationId}#${t.member.slot.id}`, { showText: true, collect: (d) => { text += d; } }));
+      await runModel(t.member.model, taskPrompt(prompt, t), [], scoped(ctx, id, `${ctx.conversationId}#${t.member.slot.id}`, { showText: true, collect: (d) => { text += d; } }), t.member.slot.model);
       card(id, { status: "done" });
       reports[i] = { member: t.member, title: t.title, ok: true, text };
     } catch (e) {
@@ -251,7 +259,7 @@ export async function runTeam(prompt: string, history: Message[], ctx: AgentCont
     ctx.emit({ type: "thinking-done", ms: Math.round(performance.now() - started) });
   };
   try {
-    await runModel(leadModel, summaryPrompt(prompt, reports), history, {
+    await runLead(summaryPrompt(prompt, reports), history, {
       ...ctx,
       conversationId: leadConv,
       attachments: undefined,
@@ -266,6 +274,4 @@ export async function runTeam(prompt: string, history: Message[], ctx: AgentCont
   }
 }
 
-/** 設定や画面で使う、席に置ける AI の一覧 */
-export const TEAM_PROVIDERS = BASE_MODELS;
 export const statusName: Record<DelegateStatus, string> = { waiting: "順番待ち", running: "作業中", done: "完了", error: "失敗", stopped: "止めました" };

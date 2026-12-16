@@ -1,7 +1,9 @@
-// この Mac に入っている AI（Claude Code と Codex）を動かす。
+// AI エージェント（Claude Code・Codex・Gemini CLI・GitHub Copilot CLI・Kiro CLI・Devin）を動かす。
 //
-// どちらも ACP（Agent Client Protocol）の公式の変換ツールを通して動かし、
-// 1行に1つの JSON（JSON-RPC 2.0）を標準入力・標準出力でやりとりする。
+// どれも ACP（Agent Client Protocol）で、1行に1つの JSON（JSON-RPC 2.0）をやりとりする。
+// - Claude Code と Codex は、ACP の公式の変換ツールを npx で動かす
+// - Gemini CLI・Copilot CLI・Kiro CLI は、この Mac に入っているコマンドを ACP のモードで動かす
+// - Devin はクラウドの AI なので、WebSocket（wss://api.devin.ai/acp/live）でつなぎ、1つのメッセージを1行として受け渡す
 // やりとりの中身（会話の始め方、許可の答え方など）は画面側（src/lib/acp.ts）が受け持ち、
 // ここでは「決まった変換ツールを起動する」「行をそのまま受け渡す」「止める」だけをする。
 //
@@ -18,19 +20,39 @@ use std::{
     time::Duration,
 };
 
+use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
-use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tauri::{async_runtime::JoinHandle, ipc::Channel, AppHandle, Manager, State};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, Command},
-    sync::{Mutex, OnceCell},
+    sync::{mpsc, Mutex, OnceCell},
 };
+use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
 
-/// 起動してよい変換ツール。版を固定して、知らないうちに中身が変わらないようにする
-const AGENTS: &[(&str, &str)] = &[
-    ("claude", "@agentclientprotocol/claude-agent-acp@0.118.0"),
-    ("codex", "@agentclientprotocol/codex-acp@2.16.0"),
+/// 起動のしかた
+enum Launch {
+    /// npx で動かす npm のパッケージ。版を固定して、知らないうちに中身が変わらないようにする
+    Npx(&'static str),
+    /// この Mac に入っているコマンドと、ACP のモードで動かすための引数
+    Bin(&'static str, &'static [&'static str]),
+    /// Devin（クラウド）。キーチェーンのキーで WebSocket につなぐ
+    Devin,
+}
+
+/// 起動してよいもの。画面側からはこの中の名前しか選べない
+const AGENTS: &[(&str, Launch)] = &[
+    ("claude", Launch::Npx("@agentclientprotocol/claude-agent-acp@0.118.0")),
+    ("codex", Launch::Npx("@agentclientprotocol/codex-acp@2.16.0")),
+    // https://geminicli.com/docs/cli/acp-mode/
+    ("gemini", Launch::Bin("gemini", &["--acp"])),
+    // https://docs.github.com/copilot/reference/copilot-cli-reference/acp-server
+    ("copilot", Launch::Bin("copilot", &["--acp", "--stdio"])),
+    // https://kiro.dev/docs/cli/acp/
+    ("kiro", Launch::Bin("kiro-cli", &["acp"])),
+    ("devin", Launch::Devin),
 ];
+const DEVIN_URL: &str = "wss://api.devin.ai/acp/live";
 
 /// 画面へ送る知らせ
 #[derive(Clone, Serialize)]
@@ -44,9 +66,10 @@ pub enum AgentOutput {
     Exit { code: Option<i32> },
 }
 
-struct Running {
-    stdin: Mutex<ChildStdin>,
-    child: Mutex<Child>,
+/// 動いているもの。この Mac のコマンドか、Devin への WebSocket
+enum Running {
+    Process { stdin: Mutex<ChildStdin>, child: Mutex<Child> },
+    Socket { tx: mpsc::UnboundedSender<String>, task: JoinHandle<()> },
 }
 
 #[derive(Default)]
@@ -90,33 +113,50 @@ fn find_in(path: &str, name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// 変換ツールを起動する。返す番号で、あとから送る・止める
+/// エージェントを起動する。返す番号で、あとから送る・止める
 #[tauri::command]
 pub async fn agent_start(
     agents: State<'_, Agents>,
     kind: String,
     on_output: Channel<AgentOutput>,
 ) -> Result<u32, String> {
-    let package = AGENTS
+    let launch = AGENTS
         .iter()
         .find(|(k, _)| *k == kind)
-        .map(|(_, p)| *p)
+        .map(|(_, l)| l)
         .ok_or_else(|| format!("知らないエージェントです: {kind}"))?;
+    let id = agents.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+    if let Launch::Devin = launch {
+        let running = start_devin(on_output).await?;
+        agents.running.lock().await.insert(id, running);
+        return Ok(id);
+    }
     let path = agents.path.get_or_init(login_path).await.clone();
-    let npx = find_in(&path, "npx").ok_or(
-        "npx が見つかりません。Node.js（22 以上）を入れて、ターミナルで npx が使えるか確かめてください。",
-    )?;
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
-
-    let mut cmd = Command::new(npx);
-    cmd.args(["--yes", package])
-        .current_dir(&home)
+    let mut cmd = match launch {
+        Launch::Npx(package) => {
+            let npx = find_in(&path, "npx").ok_or(
+                "npx が見つかりません。Node.js（22 以上）を入れて、ターミナルで npx が使えるか確かめてください。",
+            )?;
+            let mut c = Command::new(npx);
+            c.args(["--yes", package]);
+            c
+        }
+        Launch::Bin(bin, args) => {
+            let exe = find_in(&path, bin).ok_or_else(|| format!("{bin} が見つかりません。ターミナルで {bin} が使えるか確かめてください。"))?;
+            let mut c = Command::new(exe);
+            c.args(*args);
+            c
+        }
+        Launch::Devin => unreachable!(),
+    };
+    cmd.current_dir(&home)
         .env("PATH", &path)
         .env("NO_COLOR", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // 止めるときに、変換ツールが立ち上げたものもまとめて止められるよう、別のグループにする
+        // 止めるときに、立ち上げたものもまとめて止められるよう、別のグループにする
         .process_group(0)
         .kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| format!("起動できませんでした: {e}"))?;
@@ -124,8 +164,7 @@ pub async fn agent_start(
     let stdout = child.stdout.take().ok_or("標準出力をつなげませんでした")?;
     let stderr = child.stderr.take().ok_or("標準エラー出力をつなげませんでした")?;
 
-    let id = agents.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-    let running = Arc::new(Running { stdin: Mutex::new(stdin), child: Mutex::new(child) });
+    let running = Arc::new(Running::Process { stdin: Mutex::new(stdin), child: Mutex::new(child) });
     agents.running.lock().await.insert(id, running.clone());
 
     // 出てきた行をそのまま画面へ送る。標準出力が閉じたら（＝終わったら）終了を知らせる
@@ -137,7 +176,10 @@ pub async fn agent_start(
                 break;
             }
         }
-        let code = running.child.lock().await.wait().await.ok().and_then(|s| s.code());
+        let code = match &*running {
+            Running::Process { child, .. } => child.lock().await.wait().await.ok().and_then(|s| s.code()),
+            Running::Socket { .. } => None,
+        };
         let _ = out.send(AgentOutput::Exit { code });
     });
     let log = on_output;
@@ -152,6 +194,50 @@ pub async fn agent_start(
     Ok(id)
 }
 
+/// Devin の WebSocket につなぐ。届いたメッセージは1行として画面へ、画面からの1行はメッセージとして送る
+async fn start_devin(on_output: Channel<AgentOutput>) -> Result<Arc<Running>, String> {
+    let key = crate::api::stored_key("devin")
+        .await?
+        .ok_or("Devin のキーが登録されていません。設定の「プロバイダーを追加」から Devin につないでください。")?;
+    let mut req = DEVIN_URL.into_client_request().map_err(|e| e.to_string())?;
+    let auth = HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| "Devin のキーの形が正しくありません".to_string())?;
+    req.headers_mut().insert("Authorization", auth);
+    let connect = tokio_tungstenite::connect_async(req);
+    let (ws, _) = match tokio::time::timeout(Duration::from_secs(20), connect).await {
+        Err(_) => return Err("Devin から時間内に返事がありませんでした".into()),
+        Ok(Err(tokio_tungstenite::tungstenite::Error::Http(res))) if matches!(res.status().as_u16(), 401 | 403) => {
+            return Err("Devin のキーが使えませんでした（認証に失敗）。個人用アクセストークン（cog_…）を作り直して、つなぎ直してください。".into())
+        }
+        Ok(Err(e)) => return Err(format!("Devin につながりませんでした: {e}")),
+        Ok(Ok(v)) => v,
+    };
+    let (mut sink, mut stream) = ws.split();
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    let task = tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::select! {
+                line = rx.recv() => match line {
+                    Some(line) => { if sink.send(Message::text(line)).await.is_err() { break; } }
+                    None => { let _ = sink.send(Message::Close(None)).await; break; }
+                },
+                msg = stream.next() => match msg {
+                    Some(Ok(Message::Text(t))) => {
+                        // 1つのメッセージに改行が入っていても、1行にして渡す
+                        let line = t.as_str().replace(['\r', '\n'], " ");
+                        if on_output.send(AgentOutput::Line { line }).is_err() { break; }
+                    }
+                    Some(Ok(Message::Ping(p))) => { let _ = sink.send(Message::Pong(p)).await; }
+                    Some(Ok(Message::Close(_))) | None => break,
+                    Some(Err(e)) => { let _ = on_output.send(AgentOutput::Log { line: format!("Devin: {e}") }); break; }
+                    _ => {}
+                },
+            }
+        }
+        let _ = on_output.send(AgentOutput::Exit { code: None });
+    });
+    Ok(Arc::new(Running::Socket { tx, task }))
+}
+
 /// 1行（JSON-RPC のメッセージ）を変換ツールへ送る
 #[tauri::command]
 pub async fn agent_send(agents: State<'_, Agents>, id: u32, line: String) -> Result<(), String> {
@@ -159,10 +245,15 @@ pub async fn agent_send(agents: State<'_, Agents>, id: u32, line: String) -> Res
         return Err("1回に送れるのは1行だけです".into());
     }
     let running = agents.running.lock().await.get(&id).cloned().ok_or("もう動いていません")?;
-    let mut stdin = running.stdin.lock().await;
-    stdin.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
-    stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
-    stdin.flush().await.map_err(|e| e.to_string())
+    match &*running {
+        Running::Process { stdin, .. } => {
+            let mut stdin = stdin.lock().await;
+            stdin.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
+            stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
+            stdin.flush().await.map_err(|e| e.to_string())
+        }
+        Running::Socket { tx, .. } => tx.send(line).map_err(|_| "Devin との接続が切れました".to_string()),
+    }
 }
 
 fn kill_group(child: &Child) {
@@ -178,11 +269,16 @@ fn kill_group(child: &Child) {
 #[tauri::command]
 pub async fn agent_stop(agents: State<'_, Agents>, id: u32) -> Result<(), String> {
     if let Some(running) = agents.running.lock().await.remove(&id) {
-        let mut child = running.child.lock().await;
-        kill_group(&child);
-        // 3秒たっても終わらなければ、強く止める
-        if tokio::time::timeout(Duration::from_secs(3), child.wait()).await.is_err() {
-            let _ = child.start_kill();
+        match &*running {
+            Running::Process { child, .. } => {
+                let mut child = child.lock().await;
+                kill_group(&child);
+                // 3秒たっても終わらなければ、強く止める
+                if tokio::time::timeout(Duration::from_secs(3), child.wait()).await.is_err() {
+                    let _ = child.start_kill();
+                }
+            }
+            Running::Socket { task, .. } => task.abort(),
         }
     }
     Ok(())
@@ -215,8 +311,13 @@ pub fn stop_all(app: &AppHandle) {
     let agents = app.state::<Agents>();
     if let Ok(map) = agents.running.try_lock() {
         for running in map.values() {
-            if let Ok(child) = running.child.try_lock() {
-                kill_group(&child);
+            match &**running {
+                Running::Process { child, .. } => {
+                    if let Ok(child) = child.try_lock() {
+                        kill_group(&child);
+                    }
+                }
+                Running::Socket { task, .. } => task.abort(),
             }
         }
     };
