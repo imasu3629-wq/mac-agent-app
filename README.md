@@ -30,7 +30,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **つなぎ方:** AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の公式の変換ツール（`@agentclientprotocol/claude-agent-acp@0.118.0`、`@agentclientprotocol/codex-acp@2.16.0`）を `npx` で動かします。版は固定しています（`src-tauri/src/agents.rs` の `AGENTS`）。初めて使うときは変換ツールのダウンロードで少し待ちます。
 - **アカウントと料金:** ターミナルでログインしているアカウント（Claude は claude.ai、Codex は ChatGPT）で動き、使った分はそれぞれのプランの利用枠から引かれます。
 - **作業フォルダ:** AI はこのフォルダの中で読み書きし、コマンドを実行します。最初は `~/Documents/Agent` です。設定の「AI の作業」で変えられます。プロジェクトの会話では、そのプロジェクトのフォルダを使います。
-- **モデルと考える深さ:** 入力欄のチップ（例:「標準のモデル」）で選びます。考える深さ（Effort。low・medium・high・xhigh・max など、AI と同じ英語の名前で出します）はメニューのいちばん上、モデルはその下の一覧です。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
+- **モデルと考える深さ:** 入力欄の2つのチップで選びます。モデルは「標準のモデル」のチップ、考える深さ（Effort。low・medium・high・xhigh・max など、AI と同じ英語の名前で出します）はその右の脳のチップです。どちらも Liquid Glass のセレクト（ガラスがふくらんで開くメニュー）で、開いたまま頭文字を打つとその項目へ飛べます。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
 - **任せる範囲:** 入力欄の盾のボタンか、設定で選べます。次に送ったときから変わります。
   - 計画だけ: Claude は Plan、Codex は Read-only ＋計画モード。ファイルは変えずに計画を立てます
   - 毎回確認（最初の設定）: Claude は Manual、Codex は Read-only。ファイルの書き換えやコマンドの前に、毎回許可カードが出ます
@@ -153,7 +153,8 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | ファイル | 役割 |
 |---|---|
 | ChatComposer.tsx | 入力欄・送信・停止。下の列に＋・モデル選択・コンテキストメーター |
-| ModelPicker.tsx | モデル選択（上へ開くメニュー） |
+| GlassPicker.tsx | 入力欄のチップから開くガラスのセレクト（AI・モデル・Effort の選択で共通に使う。Liquid Glass の GlassSelect と同じ作りをチップの大きさにしたもの） |
+| ModelPicker.tsx | AI の選択（入力欄のチップ） |
 | ContextMeter.tsx | コンテキストメーター（使った量の輪と内訳） |
 | ThinkingLoader.tsx | 考え中の表示 |
 | AgentPlan.tsx | 計画のチェックリスト |
@@ -168,7 +169,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | SettingsDialog.tsx | 設定の画面 |
 | LayoutEditor.tsx | レイアウトのカスタマイズ（会話の欄と左のタブの幅） |
 | ModeSwitch.tsx | 入力欄の「AI に任せる範囲」 |
-| AgentModelPicker.tsx | エージェントのモデルと考える深さ |
+| AgentModelPicker.tsx | エージェントのモデルと Effort（2つのチップ） |
 | Popover.tsx | 小さなメニュー（入力欄や左のタブの「…」で使う） |
 | PrintView.tsx | PDF で保存するときの見た目 |
 | PreviewPanel.tsx / ModelViewer.tsx | 3D モデルのプレビュー（右のパネルと、three.js で描く部分） |

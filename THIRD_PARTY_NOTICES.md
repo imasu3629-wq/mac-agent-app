@@ -87,11 +87,11 @@ SOFTWARE.
 
 ## Liquid Glass UI（ガラスの部品）
 
-- 使っている場所: `src/components/liquid-glass/`（そのまま写したもの。手を加えていません）。アプリから使っているのは、設定のスイッチ・タブ・ボタン、チームの編成画面のスイッチとボタン、許可カードのボタンとチェック、右上のお知らせ
+- 使っている場所: `src/components/liquid-glass/`（そのまま写したもの。手を加えていません）。アプリから使っているのは、入力欄の AI・モデル・Effort の選択（GlassPopup。`src/components/agent/GlassPicker.tsx` から使う）、設定のスイッチ・タブ・ボタン、チームの編成画面のスイッチとボタン、許可カードのボタンとチェック、右上のお知らせ
 - 入手元: https://github.com/bilalgursen/liquid-glass （コミット eb79ea775ff7f099145a2731c4468dc756337fbf、2026年12月16日）。説明は https://liquidglass.onemorethink.dev
 - ライセンス: MIT
 - 中のファイルの一部は、ほかのオープンソースの作品をもとにしていて、その著作権表示とライセンス（MIT）はファイルの中にそのまま残しています（例: `glass-wave-model.ts`・`glass-wave-renderer.ts` の Jakub Antalik による Distortion Waves）
-- 動きのもとにしている UI SDK（`@ui-sdk/core`・`@ui-sdk/react`、0.1.0-beta.13 に固定）は npm から入れています
+- 動きのもとにしている UI SDK（`@ui-sdk/core`・`@ui-sdk/react`、0.1.0-beta.13 に固定）は npm から入れています。こちらのライセンスは下の「UI SDK」にあります
 
 ```
 MIT License
@@ -116,3 +116,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## UI SDK（メニュー・スイッチなどの動き）
+
+- 使っている場所: npm の `@ui-sdk/core`・`@ui-sdk/react`（0.1.0-beta.13 に固定）。Liquid Glass UI の部品と、入力欄のセレクト（`GlassPicker.tsx`）の開け閉め・キーボード操作に使います。手は加えていません
+- ライセンス: Apache License 2.0（全文は `node_modules/@ui-sdk/react/LICENSE` と https://www.apache.org/licenses/LICENSE-2.0 ）
+- Copyright 2026 Vercel, Inc.
