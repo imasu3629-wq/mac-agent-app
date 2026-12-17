@@ -66,7 +66,7 @@ export function AgentModelPicker({ kind }: { kind: AgentKind }) {
         onClick={toggle}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${AGENT_NAMES[kind]} のモデル（いまは ${label}${effort ? `・考える深さ ${effortName(effort)}` : ""}）`}
+        aria-label={`${AGENT_NAMES[kind]} のモデル（いまは ${label}${effort ? `・Effort ${effortName(effort)}` : ""}）`}
         className="flex h-9 max-w-[200px] min-w-0 shrink items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-mute transition-colors hover:bg-hover hover:text-ink"
       >
         <Cpu className="size-4 shrink-0" />
@@ -77,9 +77,9 @@ export function AgentModelPicker({ kind }: { kind: AgentKind }) {
         {/* 考える深さは、モデルの一覧が長くても見えるよう、いちばん上に置く */}
         {efforts.length > 0 && (
           <div className="shrink-0">
-            <MenuLabel>考える深さ</MenuLabel>
-            <div className="flex flex-wrap gap-1 px-2 pb-2" role="radiogroup" aria-label="考える深さ">
-              <EffortChip on={!effort} onClick={() => pickEffort(undefined)}>標準</EffortChip>
+            <MenuLabel>Effort</MenuLabel>
+            <div className="flex flex-wrap gap-1 px-2 pb-2" role="radiogroup" aria-label="Effort">
+              <EffortChip on={!effort} onClick={() => pickEffort(undefined)}>default</EffortChip>
               {efforts.filter((c) => c.value !== "default").map((c) => (
                 <EffortChip key={c.value} on={effort?.value === c.value} title={c.description} onClick={() => pickEffort(c.value)}>{effortName(c)}</EffortChip>
               ))}

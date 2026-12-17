@@ -36,10 +36,10 @@ export type Settings = {
 export type AgentMode = "plan" | "ask" | "edits" | "auto" | "full";
 export type DeepSeekEffort = "off" | "low" | "high" | "max";
 export const DEEPSEEK_EFFORTS: { id: DeepSeekEffort; name: string; note: string }[] = [
-  { id: "off", name: "考えない", note: "すぐに答えます。速くて安い" },
-  { id: "low", name: "低", note: "少しだけ考えてから答えます" },
-  { id: "high", name: "高", note: "しっかり考えてから答えます（DeepSeek の標準）" },
-  { id: "max", name: "最大", note: "いちばん深く考えます。時間と料金が増えます" },
+  { id: "off", name: "off", note: "すぐに答えます。速くて安い" },
+  { id: "low", name: "low", note: "少しだけ考えてから答えます" },
+  { id: "high", name: "high", note: "しっかり考えてから答えます（DeepSeek の標準）" },
+  { id: "max", name: "max", note: "いちばん深く考えます。時間と料金が増えます" },
 ];
 export const AGENT_MODES: { id: AgentMode; name: string; note: string; danger?: boolean }[] = [
   { id: "plan", name: "計画だけ", note: "ファイルは変えずに、進め方の計画を立てます。" },

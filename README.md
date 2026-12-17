@@ -30,7 +30,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **つなぎ方:** AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の公式の変換ツール（`@agentclientprotocol/claude-agent-acp@0.118.0`、`@agentclientprotocol/codex-acp@2.16.0`）を `npx` で動かします。版は固定しています（`src-tauri/src/agents.rs` の `AGENTS`）。初めて使うときは変換ツールのダウンロードで少し待ちます。
 - **アカウントと料金:** ターミナルでログインしているアカウント（Claude は claude.ai、Codex は ChatGPT）で動き、使った分はそれぞれのプランの利用枠から引かれます。
 - **作業フォルダ:** AI はこのフォルダの中で読み書きし、コマンドを実行します。最初は `~/Documents/Agent` です。設定の「AI の作業」で変えられます。プロジェクトの会話では、そのプロジェクトのフォルダを使います。
-- **モデルと考える深さ:** 入力欄のチップ（例:「標準のモデル」）で選びます。考える深さはメニューのいちばん上、モデルはその下の一覧です。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
+- **モデルと考える深さ:** 入力欄のチップ（例:「標準のモデル」）で選びます。考える深さ（Effort。low・medium・high・xhigh・max など、AI と同じ英語の名前で出します）はメニューのいちばん上、モデルはその下の一覧です。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
 - **任せる範囲:** 入力欄の盾のボタンか、設定で選べます。次に送ったときから変わります。
   - 計画だけ: Claude は Plan、Codex は Read-only ＋計画モード。ファイルは変えずに計画を立てます
   - 毎回確認（最初の設定）: Claude は Manual、Codex は Read-only。ファイルの書き換えやコマンドの前に、毎回許可カードが出ます
@@ -57,7 +57,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **モデル:** API のプロバイダは、接続済みプロバイダの行・入力欄のチップ・チームの席で、使うモデルを選べます（一覧は ↻ で聞き直せます）。
 - **外す:** 接続済みプロバイダの行の「外す」で、キーもキーチェーンから消します。前の版で登録した DeepSeek のキーは、そのまま DeepSeek の接続として引き継ぎます。
 - **API でできること:** 会話だけです。ファイルの読み書きやコマンドの実行はしません。添えたフォルダやファイルはアプリが中身を読んで、文章として一緒に送ります（`src-tauri/src/attach.rs`。ホームフォルダか一時フォルダの中の文字のファイルだけ、1 ファイル 64 KB・全部で 400 KB まで。`.env`・鍵・隠しファイル・`node_modules` などは読みません）。送った分も料金に入ります。
-- **考えた中身:** DeepSeek・Qwen・OpenRouter などが返す考えた中身（`reasoning_content`・`reasoning`）と、Anthropic の thinking は「◯秒 考えました」で見られます。DeepSeek は入力欄の「考える深さ」で、考えない・低・高（標準）・最大 から選べます。
+- **考えた中身:** DeepSeek・Qwen・OpenRouter などが返す考えた中身（`reasoning_content`・`reasoning`）と、Anthropic の thinking は「◯秒 考えました」で見られます。DeepSeek は入力欄の「Effort」で、off・low・high（標準）・max から選べます。
 - **料金:** それぞれのサービスの残高・利用枠から引かれます。
 - **キーチェーンの確認:** アプリを作り直したあと、最初に送るときに、Mac が「キーチェーンの情報を使おうとしています」と聞くことがあります。「常に許可」を選んでください。
 - **アイコン:** カスタム API 以外は、各サービスのロゴ（LobeHub Icons、MIT）を `src/assets/providers/` に入れて出しています（THIRD_PARTY_NOTICES.md）。

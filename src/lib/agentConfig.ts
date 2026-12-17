@@ -38,11 +38,9 @@ export const MODE_VALUES: Partial<Record<AgentKind, Record<AgentMode, { mode: st
   },
 };
 
-/** 考える深さの呼び方 */
-const EFFORT_NAMES: Record<string, string> = {
-  default: "標準", minimal: "最小", low: "低", medium: "中", high: "高", xhigh: "とても高い", max: "最大", ultra: "ウルトラ", persistent: "粘り強く",
-};
-export const effortName = (c: Choice) => EFFORT_NAMES[c.value] ?? c.name;
+/** Effort（考える深さ）の呼び方。AI と同じ英語の名前（low・xhigh・max など）で出す */
+const EFFORT_NAMES = new Set(["default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
+export const effortName = (c: Choice) => (EFFORT_NAMES.has(c.value) ? c.value : c.name);
 /** モデルの呼び方（英語の「Default (recommended)」だけ日本語にする） */
 export const modelName = (c: Choice) => (c.value === "default" ? `標準${c.description ? `（${c.description}）` : ""}` : c.name);
 
