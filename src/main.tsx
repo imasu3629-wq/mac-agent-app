@@ -6,6 +6,10 @@ import App from "./App";
 import "./index.css";
 import { isDemo } from "./lib/env";
 import { notify } from "./lib/notify";
+import { setGlassTempo } from "./components/liquid-glass/engine";
+
+// ガラスの部品（メニュー・お知らせ・スイッチなど）は、ぜんぶ速い動き（quick：250ms で開き 200ms で閉じる。動きの形は同じ）
+setGlassTempo("quick");
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

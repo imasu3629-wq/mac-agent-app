@@ -9,6 +9,9 @@ import { cn } from "../../lib/utils";
  * Liquid Glass UI の GlassSelect（src/components/liquid-glass/glass-select.tsx）と同じ組み立て方で、
  * UI SDK の Select に GlassPopup を付けている：押すとボタンから一覧がガラスのままふくらみ、
  * 間の首がのびて切れ、項目が順に出てくる。閉じるときは同じ動きを逆に。
+ * 速さはアプリ全体で Liquid Glass の quick（250ms で開き 200ms で閉じる。src/main.tsx）。
+ * 見出し・区切り線・知らせ・注意書きも、選ぶ行と同じ順番（--glass-i）に入れて、上から順に出す。
+ * そうしないと、ガラスがまだふくらんでいる間に、見出しだけ先に出てしまう。
  * GlassSelect は高さ 48px の入力欄なので、入力欄の 36px のチップに合わせてここで組んだ。
  */
 
@@ -28,6 +31,12 @@ export type PickGroup = { label?: string; items: PickItem[] };
 export type PickAction = { label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean };
 
 const ACTION = "\u0000action:";
+
+/**
+ * 選ぶ行ではないもの（見出しなど）を、行と同じ順番で出すための印。
+ * 薄さは --glass-base で決める（Liquid Glass が出てくる間の透明度をかけ合わせる。ガラスが使えないときは opacity-* のクラスが効く）。
+ */
+const inLine = (i: number, base?: number) => ({ "data-glass-item": "", style: { "--glass-i": i, ...(base != null && { "--glass-base": base }) } as CSSProperties });
 
 export function GlassPicker({ value, onChange, groups, actions, trigger, label, width = 300, rows = "two", status, footer, onOpenChange, className, tone }: {
   value: string | null;
@@ -92,13 +101,15 @@ export function GlassPicker({ value, onChange, groups, actions, trigger, label, 
         className="flex max-w-[calc(100vw-24px)] flex-col rounded-3xl p-1.5 text-[14px] text-ink outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
       >
         <GlassPopupSurface popup={popup} />
-        {status && <div className="px-3 pt-1.5 pb-1 text-[12.5px] leading-snug opacity-70" role="status">{status}</div>}
+        {/* 知らせと注意書きも一覧の中に置く：一覧はガラスに乗って動くので、外に置くと動きから取り残される */}
         <SelectList className="scroll-soft max-h-[min(26rem,calc(var(--pick-h)-24px))] min-h-0 overflow-y-auto rounded-[18px] outline-none">
+          {status && <div {...inLine(n++, 0.7)} className="px-3 pt-1.5 pb-1 text-[12.5px] leading-snug opacity-70" role="status">{status}</div>}
           {groups.map((g, gi) => (
             <Fragment key={gi}>
-              {gi > 0 && <SelectSeparator className="mx-3 my-1.5 h-px bg-current opacity-10" />}
+              {/* 区切り線は、次の見出しと同時に出す */}
+              {gi > 0 && <SelectSeparator {...inLine(n, 0.1)} className="mx-3 my-1.5 h-px bg-current opacity-10" />}
               <SelectGroup>
-                {g.label && <SelectGroupLabel className="px-3 pt-1.5 pb-1 text-[11.5px] font-semibold opacity-50">{g.label}</SelectGroupLabel>}
+                {g.label && <SelectGroupLabel {...inLine(n++, 0.5)} className="px-3 pt-1.5 pb-1 text-[11.5px] font-semibold opacity-50">{g.label}</SelectGroupLabel>}
                 {g.items.map((it) => (
                   <SelectItem
                     key={it.value}
@@ -132,7 +143,7 @@ export function GlassPicker({ value, onChange, groups, actions, trigger, label, 
           ))}
           {actions && actions.length > 0 && (
             <>
-              <SelectSeparator className="mx-3 my-1.5 h-px bg-current opacity-10" />
+              <SelectSeparator {...inLine(n, 0.1)} className="mx-3 my-1.5 h-px bg-current opacity-10" />
               {actions.map((a, i) => (
                 <SelectItem
                   key={i}
@@ -148,8 +159,8 @@ export function GlassPicker({ value, onChange, groups, actions, trigger, label, 
               ))}
             </>
           )}
+          {footer && <p {...inLine(n++, 0.5)} className="mt-1 px-3 pt-1 pb-1 text-[11.5px] leading-snug opacity-50">{footer}</p>}
         </SelectList>
-        {footer && <p className="mt-1 px-3 pt-1 pb-1 text-[11.5px] leading-snug opacity-50">{footer}</p>}
       </SelectContent>
     </Select>
   );
