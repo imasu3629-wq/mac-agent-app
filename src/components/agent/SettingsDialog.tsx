@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, Crown, Folder, LayoutPanelLeft, Monitor, Moon, Plus, RefreshCw, RotateCcw, Sun, Users, X } from "lucide-react";
 import { MODES, THEMES } from "../../lib/themes";
 import { AGENT_MODES, CHAT_WIDTH, NAME_MAX, SCALES, SCALE_NAMES, SIDE_WIDTH, updateSettings, useSettings } from "../../lib/settings";
-import { MOD, isTauri } from "../../lib/env";
+import { MOD, hasBackend, isTauri } from "../../lib/env";
 import { notify } from "../../lib/notify";
 import { connectionName, disconnect, refreshModels, setConnectionModel, useConnections, type Connection } from "../../lib/connections";
 import { providerDef, isCustomId } from "../../lib/catalog";
@@ -449,7 +449,7 @@ function ProviderItem({ c }: { c: Connection }) {
             {!c.model && <option value="">モデルを選んでください</option>}
             {(c.models ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <button type="button" onClick={refresh} disabled={!!busy || !isTauri} title="モデルの一覧を読み直す" aria-label={`${name} のモデルの一覧を読み直す`} className="grid size-8 shrink-0 place-items-center rounded-full text-mute hover:bg-bg/60 hover:text-ink disabled:opacity-40">
+          <button type="button" onClick={refresh} disabled={!!busy || !hasBackend} title="モデルの一覧を読み直す" aria-label={`${name} のモデルの一覧を読み直す`} className="grid size-8 shrink-0 place-items-center rounded-full text-mute hover:bg-bg/60 hover:text-ink disabled:opacity-40">
             <RefreshCw className={cn("size-3.5", busy === "refresh" && "animate-spin")} />
           </button>
         </div>

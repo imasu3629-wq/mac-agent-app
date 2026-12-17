@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { AcpConnection, AcpError } from "./acp";
 import { getSettings, updateSettings } from "./settings";
-import { isTauri } from "./env";
+import { hasBackend, isTauri } from "./env";
 import { MODE_VALUES, choicesOf, rememberOptions, type ConfigOption } from "./agentConfig";
 import type { AgentContext, AgentKind, ApprovalAnswer, ApprovalPreview, Approval, Attachment, Message, StepStatus, ToolCall, ToolContent, ToolKind, ToolStatus } from "./types";
 
@@ -384,7 +384,7 @@ async function applyConfig(session: Session, signal: AbortSignal) {
 
 /** メニューに出すため、AI の設定の選択肢（モデル・考える深さなど）を聞く。セッションは作らない */
 export async function loadAgentOptions(kind: AgentKind): Promise<ConfigOption[]> {
-  if (!isTauri) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
+  if (!hasBackend) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
   try {
     const conn = await connect(kind);
     const cwd = await workdir();
@@ -406,7 +406,7 @@ export async function loadAgentOptions(kind: AgentKind): Promise<ConfigOption[]>
  * 始めたセッションには何も送らないので、料金や利用枠は使わない
  */
 export async function verifyAgent(kind: AgentKind): Promise<void> {
-  if (!isTauri) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
+  if (!hasBackend) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
   try {
     const conn = await connect(kind);
     const res = await conn.request("session/new", { cwd: await workdir(), mcpServers: [] });
@@ -420,7 +420,7 @@ export async function verifyAgent(kind: AgentKind): Promise<void> {
 
 /** 本物の AI に1回頼む */
 export async function runAgent(kind: AgentKind, prompt: string, history: Message[], ctx: AgentContext): Promise<void> {
-  if (!isTauri) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
+  if (!hasBackend) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
   const name = AGENT_NAMES[kind];
   ctx.emit({ type: "status", label: connections.has(kind) ? `${name} に送っています…` : `${name} を起動しています…（初めては少し時間がかかります）` });
 

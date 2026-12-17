@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { CATALOG, isCustomId, providerDef, type ProviderDef } from "./catalog";
-import { isTauri } from "./env";
+import { hasBackend } from "./env";
 import { uid } from "./utils";
 
 export type ApiFormat = "openai" | "anthropic";
@@ -97,7 +97,7 @@ type Connected = { masked: string; models: string[] };
  * - API は、キーを Rust 側で確かめてキーチェーンにしまう
  */
 export async function connectProvider(def: ProviderDef, key: string, verifyAgent: (def: ProviderDef) => Promise<void>): Promise<Connection> {
-  if (!isTauri) throw new Error("プロバイダーは Mac アプリの中でだけつなげます。");
+  if (!hasBackend) throw new Error("プロバイダーは Mac アプリの中でだけつなげます。");
   const prev = connectionOf(def.id);
   if (def.agent) {
     let masked: string | undefined;
@@ -122,7 +122,7 @@ export async function connectProvider(def: ProviderDef, key: string, verifyAgent
 
 /** カスタム API につなぐ。モデルの一覧を聞けない API のときは、model に書いたものを使う */
 export async function connectCustom(input: { name: string; base: string; format: ApiFormat; key: string; model: string }): Promise<Connection> {
-  if (!isTauri) throw new Error("プロバイダーは Mac アプリの中でだけつなげます。");
+  if (!hasBackend) throw new Error("プロバイダーは Mac アプリの中でだけつなげます。");
   const id = `custom-${uid()}`;
   const res = await invoke<Connected>("api_connect_custom", { id, base: input.base, format: input.format, key: input.key });
   const typed = input.model.trim();
@@ -154,7 +154,7 @@ export async function refreshModels(id: string): Promise<string[]> {
 /** つなぐのをやめる。キーチェーンのキーも消す */
 export async function disconnect(id: string) {
   const def = providerDef(id);
-  if (isTauri && (def?.needsKey || def?.group === "api" || isCustomId(id))) await invoke("api_disconnect", { id });
+  if (hasBackend && (def?.needsKey || def?.group === "api" || isCustomId(id))) await invoke("api_disconnect", { id });
   set(state.filter((c) => c.id !== id));
 }
 

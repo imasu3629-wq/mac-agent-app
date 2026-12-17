@@ -292,3 +292,14 @@ src-tauri/              Mac アプリ化の設定（Tauri 2）
 ```
 
 `npm run build:single` で、1ファイルの HTML（dist-single/index.html）も作れます。
+
+### プレビュー版（ブラウザで試す用）
+
+`npm run build:demo` で、ブラウザだけで動くプレビュー版（dist-demo/index.html、1ファイル）を作れます。Mac がなくても、画面と動きをひととおり試せます。
+
+- AI の返事は作りものです。`src/demo/bridge.js` が Mac アプリの裏側（Rust）の代わりをして、決まった返事を少しずつ返します。本物の AI・キー・ファイルにはさわりません
+- Claude Code・Codex に送ると、ファイルを読む・コマンドを動かす（許可カードが出ます）・答える、の流れになります。API に送ると、考えた中身と答えが出ます
+- 初めて開いたときは、Claude Code・Codex・OpenAI・DeepSeek をつないだ形と、司令塔 Claude Code・サブ Codex と DeepSeek のチームが入っています。「プロバイダーを追加」では、キーは何を入れてもつながったことになります
+- 最初に「プレビュー版です」のお知らせが出ます
+- ファイルの添付・プロジェクト・Finder など Mac だけの機能は、ふつうのブラウザで開いたときと同じく使えません
+- 作りものの裏側は、プレビュー版にだけ入ります（ふつうの `npm run build` には入りません）

@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, FlaskConical, Plug, Search, Server, X } from "luci
 import { CATALOG, GROUP_NAMES, type ProviderDef, type ProviderGroup } from "../../lib/catalog";
 import { connectCustom, connectProvider, useConnections, type ApiFormat } from "../../lib/connections";
 import { verifyAgent } from "../../lib/acpProvider";
-import { isTauri } from "../../lib/env";
+import { hasBackend, isDemo } from "../../lib/env";
 import { notify } from "../../lib/notify";
 import { GlassTabs } from "../liquid-glass";
 import { openExternal } from "../../lib/openExternal";
@@ -77,7 +77,8 @@ export function AddProviderDialog({ open, onClose }: { open: boolean; onClose: (
                 <Search className="size-4 text-mute" aria-hidden />
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="AI を探す（例: openai、ローカル）" aria-label="AI を探す" className="w-full bg-transparent text-[14px] outline-none placeholder:text-faint" />
               </label>
-              {!isTauri && <p className="mt-2 text-[12px] text-mute">ブラウザでは見るだけです。つなぐのは Mac アプリの中でできます。</p>}
+              {!hasBackend && <p className="mt-2 text-[12px] text-mute">ブラウザでは見るだけです。つなぐのは Mac アプリの中でできます。</p>}
+              {isDemo && <p className="mt-2 text-[12px] text-mute">プレビュー版です。キーは何を入れてもつながったことになり、返事は作りものです。</p>}
             </div>
             <div className="scroll-soft flex-1 overflow-y-auto px-5 pb-5">
               {GROUPS.map((g) => {
@@ -141,7 +142,7 @@ function ProviderRow({ def, connected, open, onOpen }: { def: ProviderDef; conne
           <button
             type="button"
             onClick={press}
-            disabled={busy || !isTauri}
+            disabled={busy || !hasBackend}
             aria-expanded={def.needsKey ? open : undefined}
             className={cn("flex min-h-8 w-[76px] shrink-0 items-center justify-center gap-1 rounded-full text-[12.5px] font-semibold disabled:opacity-50", open ? "bg-bg/80 text-ink shadow-[0_0_0_0.5px_var(--line)]" : "bg-accent text-white")}
           >
@@ -274,7 +275,7 @@ function CustomApiCard() {
         {error && <p role="alert" className="px-1 text-[12px] leading-snug text-bad">{error}</p>}
         <div className="flex items-center gap-2">
           <p className="flex-1 text-[11.5px] leading-snug text-faint">https:// の URL だけ（この Mac の中なら http://localhost も可）。キーは送り先と一緒にキーチェーンへ入れ、ほかの場所へは送りません。</p>
-          <button type="submit" disabled={!base.trim() || busy || !isTauri} className="min-h-9 shrink-0 rounded-full bg-accent px-4 text-[13px] font-medium text-white disabled:opacity-40">
+          <button type="submit" disabled={!base.trim() || busy || !hasBackend} className="min-h-9 shrink-0 rounded-full bg-accent px-4 text-[13px] font-medium text-white disabled:opacity-40">
             {busy ? "確かめています…" : "接続"}
           </button>
         </div>

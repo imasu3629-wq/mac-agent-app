@@ -1,7 +1,7 @@
 // API キーで使う AI（OpenAI・Anthropic・Gemini・DeepSeek など）とカスタム API で会話する。
 // API キーと送り先は Rust 側（src-tauri/src/api.rs）がキーチェーンから読んで使い、画面側には戻ってこない。
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { isTauri } from "./env";
+import { hasBackend } from "./env";
 import { getSettings } from "./settings";
 import { connectionName } from "./connections";
 import type { AgentContext, Attachment, Message } from "./types";
@@ -99,7 +99,7 @@ const FLUSH_MS = 50;
 /** API の AI に1回頼む。考えた中身と答えを少しずつ画面へ流す。id は接続の id（openai・custom-… など） */
 export async function runApi(id: string, model: string | undefined, size: number, prompt: string, history: Message[], ctx: AgentContext): Promise<void> {
   const name = connectionName(id);
-  if (!isTauri) throw new Error(`${name} は Mac アプリの中でだけ使えます。`);
+  if (!hasBackend) throw new Error(`${name} は Mac アプリの中でだけ使えます。`);
   if (!model) throw new Error(`${name} のモデルが選ばれていません。入力欄のモデルのボタン（または設定の「接続済みプロバイダ」）で選んでください。`);
   if (ctx.signal.aborted) throw new DOMException("aborted", "AbortError");
   const hasFiles = !!ctx.attachments?.length || history.some((m) => m.role === "user" && m.attachments?.length);
