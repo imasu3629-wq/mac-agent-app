@@ -123,6 +123,10 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - ガラスのふちには細い光の線、上の方には光の反射（`.sheen`）が乗ります
 - サイドバーはウィンドウのふちから少し浮いた、角の丸いパネルです
 - 色は Apple のシステムカラー（青 #007AFF など）。自分のメッセージと送信ボタンは青です
+- スイッチ・タブ・いくつかのボタン・チェック・お知らせは、[Liquid Glass UI](https://liquidglass.onemorethink.dev)（MIT）の部品です。WebGL2 で後ろの画面を本当に曲げて映し、押すとふくらみ、タブの選んだところはガラスのレンズが動きます。お知らせは、届くときに画面が少しそちらへ寄ります
+  - 部品は `src/components/liquid-glass/` にそのまま写してあり、手を加えません（見た目の数値がそろっていることが前提の部品なので）。色や大きさは、部品の props と `className` で変えます。新しい版にするときは、元のリポジトリのそのフォルダを丸ごと写し直し、`@ui-sdk/core`・`@ui-sdk/react` を同じ版にそろえます
+  - アプリの外観（自動・ライト・ダーク）は `<html data-theme>` に書き、部品はそれを見てガラスの色を決めます（`src/lib/themes.ts`）。スイッチとチェックの色はアクセントカラーです（`src/lib/glass.ts`）
+  - WebGL2 が使えないときや動きを減らす設定のときは、部品が自分でふつうの見た目に切り替わります
 - 大きな画面のブラウザでは、Mac のデスクトップに浮かぶウィンドウとして表示します（信号機ボタンは見た目だけ）。Mac アプリにすると本物のウィンドウになります
 
 - それ以外 … Web検索とメモ保存の流れになります
@@ -170,8 +174,8 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | PreviewPanel.tsx / ModelViewer.tsx | 3D モデルのプレビュー（右のパネルと、three.js で描く部分） |
 | ModelFiles.tsx | 答えの下に出る「3D で見る」のカード |
 | Tooltip.tsx / Kbd.tsx | ボタンの名前とショートカットの札 |
-| Toaster.tsx | 右上のお知らせ（`src/lib/notify.ts` の `notify()` で出す） |
-| Switch.tsx / TextField.tsx | 設定で使うスイッチと入力欄 |
+| Toaster.tsx | 右上のお知らせ（Liquid Glass の GlassToaster。`src/lib/notify.ts` の `notify()` で出す） |
+| Switch.tsx / TextField.tsx | 設定で使うスイッチ（Liquid Glass の Switch を行の形にしたもの）と入力欄 |
 | Sidebar.tsx | 会話の一覧とプロジェクト |
 | TeamEditor.tsx | チームの編成（司令塔とサブエージェントをドラッグで置く） |
 | PartList.tsx | 答えの部品を並べる。チームの作業カード（司令塔・サブ1人分）もここ |
@@ -276,6 +280,8 @@ src/lib/modelStage.ts   3D モデルを描く（three.js。読み込み・カメ
 src-tauri/src/preview.rs 3D モデルとその付属ファイルだけを画面に渡す（agent-preview://）
 src-tauri/src/api.rs    API を呼ぶ（OpenAI 互換・Anthropic 互換。キーはキーチェーン、送り先は固定）
 src/assets/providers/   プロバイダーのアイコン（LobeHub Icons）
+src/components/liquid-glass/ Liquid Glass UI のガラスの部品（そのまま写したもの。手を加えない）
+src/lib/glass.ts        ガラスの部品に渡す色（アクセントカラー・ライト/ダーク）
 src/lib/settings.ts     設定（表示の大きさ・外観・色・送るキー・名前）の保存と反映
 src/lib/tokens.ts       コンテキストメーター用の、使った量の目安の計算
 src/lib/diff.ts         変更点を行ごとに比べる計算

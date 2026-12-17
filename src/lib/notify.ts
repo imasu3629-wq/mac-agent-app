@@ -1,35 +1,26 @@
-// 画面の右上に出る小さなお知らせ（エラーや「元に戻す」など）
-import { useSyncExternalStore } from "react";
-import { uid } from "./utils";
+// 画面の右上に出る小さなお知らせ（エラーや「元に戻す」など）。
+// 見た目は Liquid Glass のお知らせ（src/components/liquid-glass/glass-toast.tsx の GlassToaster）。
+// 出すのは今までどおり notify() から
+import { toast } from "../components/liquid-glass/glass-toast";
 
 export type Toast = {
-  id: string;
   kind: "info" | "success" | "error";
   title: string;
   detail?: string;
   /** 「元に戻す」などのボタン。押すとお知らせは消える */
   action?: { label: string; run: () => void };
   /** 自動で消えるまでの時間（ミリ秒） */
-  ms: number;
+  ms?: number;
 };
 
-let toasts: Toast[] = [];
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
-
-/** お知らせを出す。同時に出すのは3つまで（古いものから消える） */
-export function notify(t: Omit<Toast, "id" | "ms"> & { ms?: number }) {
-  const toast: Toast = { id: uid(), ms: t.action ? 6500 : t.kind === "error" ? 6000 : 3500, ...t };
-  toasts = [...toasts, toast].slice(-3);
-  emit();
-  return toast.id;
+/** お知らせを出す。いくつも出たときは重なり、押すと一覧に開く */
+export function notify(t: Toast): string {
+  const duration = t.ms ?? (t.action ? 6500 : t.kind === "error" ? 6000 : 3500);
+  return toast[t.kind](t.title, {
+    description: t.detail,
+    duration,
+    action: t.action ? { label: t.action.label, onAction: () => { t.action!.run(); } } : undefined,
+  });
 }
 
-export function dismiss(id: string) {
-  toasts = toasts.filter((t) => t.id !== id);
-  emit();
-}
-
-const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const snapshot = () => toasts;
-export const useToasts = () => useSyncExternalStore(subscribe, snapshot, snapshot);
+export const dismiss = (id: string) => toast.dismiss(id);

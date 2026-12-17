@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { GlassButton, GlassTabs } from "../liquid-glass";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -20,6 +21,8 @@ import { TextField } from "./TextField";
 
 const MODE_ICON = { auto: Monitor, light: Sun, dark: Moon } as const;
 const pct = (s: number) => `${Math.round(s * 100)}%`;
+// Liquid Glass のタブを行いっぱいに広げ、項目を同じ幅にする
+const FILL = "flex! w-full *:data-[slot=segmented-control-item]:flex-1 *:data-[slot=segmented-control-item]:min-w-0 *:data-[slot=segmented-control-item]:px-1";
 
 // 設定の画面。ウィンドウの中央にガラスの板が浮かぶ。Esc か外側のクリックで閉じる
 export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam, onAddProvider }: { open: boolean; onClose: () => void; /** レイアウトのカスタマイズを開く */ onCustomizeLayout: () => void; /** チームの編成を開く */ onOpenTeam: () => void; /** 「プロバイダーを追加」を開く */ onAddProvider: () => void }) {
@@ -227,26 +230,15 @@ function AppearanceSection() {
   const { mode } = useSettings();
   return (
     <Section title="外観">
-      <div className="relative grid grid-cols-3 rounded-full bg-hover p-0.5" role="radiogroup" aria-label="外観">
-        {MODES.map((m) => {
-          const Icon = MODE_ICON[m.id];
-          const on = mode === m.id;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => updateSettings({ mode: m.id })}
-              className={cn("relative flex h-9 items-center justify-center gap-1.5 rounded-full text-[13.5px]", on ? "font-semibold text-ink" : "text-mute hover:text-ink")}
-            >
-              {on && <motion.span layoutId="settings-mode-pill" transition={spring} className="glass-strong absolute inset-0 rounded-full" />}
-              <Icon className="relative size-4" />
-              <span className="relative">{m.name}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Liquid Glass のタブ。選んだものへガラスのレンズが動く */}
+      <GlassTabs
+        aria-label="外観"
+        size="md"
+        value={mode}
+        onValueChange={(v) => updateSettings({ mode: v })}
+        className={FILL}
+        options={MODES.map((m) => { const Icon = MODE_ICON[m.id]; return { value: m.id, label: m.name, icon: <Icon /> }; })}
+      />
     </Section>
   );
 }
@@ -362,17 +354,14 @@ function AgentSection() {
         </div>
         <div>
           <p className="text-[14px] font-medium">任せる範囲</p>
-          <div className="relative mt-2 grid grid-cols-5 rounded-full bg-bg/50 p-0.5" role="radiogroup" aria-label="AI に任せる範囲">
-            {AGENT_MODES.map((m) => {
-              const on = m.id === agentMode;
-              return (
-                <button key={m.id} type="button" role="radio" aria-checked={on} title={m.note} onClick={() => updateSettings({ agentMode: m.id })} className={cn("relative flex h-8 items-center justify-center rounded-full px-1 text-[12px] whitespace-nowrap", on ? "font-semibold" : "text-mute hover:text-ink", on && (m.danger ? "text-bad" : "text-ink"))}>
-                  {on && <motion.span layoutId="settings-agent-mode" transition={spring} className="glass-strong absolute inset-0 rounded-full" />}
-                  <span className="relative">{m.name}</span>
-                </button>
-              );
-            })}
-          </div>
+          <GlassTabs
+            aria-label="AI に任せる範囲"
+            size="sm"
+            value={agentMode}
+            onValueChange={(v) => updateSettings({ agentMode: v })}
+            className={cn("mt-2", FILL)}
+            options={AGENT_MODES.map((m) => ({ value: m.id, label: <span className={cn(m.danger && "text-bad")} title={m.note}>{m.name}</span> }))}
+          />
           <p className={cn("mt-1.5 px-1 text-[12px] leading-snug", mode.danger ? "text-bad" : "text-mute")}>{mode.note}次に送ったときから変わります。入力欄の盾のボタンからも変えられます。</p>
         </div>
       </div>
@@ -387,9 +376,9 @@ function ProvidersSection({ onAdd }: { onAdd: () => void }) {
     <Section
       title="接続済みプロバイダ"
       aside={
-        <button type="button" onClick={onAdd} className="flex min-h-7 items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold text-accent hover:bg-hover">
-          <Plus className="size-3.5" strokeWidth={2.6} />プロバイダーを追加
-        </button>
+        <GlassButton size="sm" material="tinted" onClick={onAdd} icon={<Plus strokeWidth={2.6} />} iconPosition="start" className="bg-accent text-white">
+          プロバイダーを追加
+        </GlassButton>
       }
     >
       {list.length ? (

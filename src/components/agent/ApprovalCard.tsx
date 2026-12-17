@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { GlassButton } from "../liquid-glass";
+import { Checkbox } from "../liquid-glass/controls/Checkbox";
+import { useAccentHex } from "../../lib/glass";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Hand, ShieldAlert, ShieldCheck, ShieldQuestion, X } from "lucide-react";
 import type { Approval, ApprovalAnswer } from "../../lib/types";
@@ -19,6 +22,7 @@ const DONE: Record<Approval["state"], string> = { waiting: "答えを待って�
 // 危ない操作の前で止まるカード。実際に起きること（コマンドや変更点）を見せる。
 // ⌘⏎ で許可、esc でやめる。答えると小さくたたまれる
 export function ApprovalCard({ approval, onAnswer }: { approval: Approval; onAnswer: (a: ApprovalAnswer) => void }) {
+  const accent = useAccentHex();
   const r = RISK[approval.risk];
   const waiting = approval.state === "waiting";
   const [always, setAlways] = useState(false);
@@ -62,18 +66,18 @@ export function ApprovalCard({ approval, onAnswer }: { approval: Approval; onAns
               </div>
             )}
             {approval.allowAlways && (
-              <label className="mb-3 flex items-center gap-2 px-0.5 text-[13.5px] text-mute select-none">
-                <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} className="size-4 accent-[var(--accent)]" />
-                次からは同じ操作を確認しない
-              </label>
+              <div className="mb-3 px-0.5 [&_label>span:first-child]:text-[13.5px] [&_label>span:first-child]:font-normal [&_label>span:first-child]:text-mute">
+                <Checkbox checked={always} onChange={setAlways} label="次からは同じ操作を確認しない" size="sm" color={accent} />
+              </div>
             )}
+            {/* Liquid Glass のボタン。押すとふくらむ */}
             <div className="flex gap-2">
-              <motion.button whileTap={{ scale: 0.96 }} transition={snappy} type="button" onClick={() => onAnswer(false)} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-hover px-4 text-[14.5px] font-medium hover:bg-active">
-                やめる<kbd className="rounded-[5px] bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] px-1.5 font-mono text-[11px] font-medium text-mute">esc</kbd>
-              </motion.button>
-              <motion.button whileTap={{ scale: 0.96 }} transition={snappy} type="button" onClick={() => onAnswer(always ? "always" : "once")} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[color-mix(in_srgb,var(--accent)_75%,white)] to-accent px-4 text-[14.5px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_6px_16px_-6px_var(--accent)] hover:brightness-105">
-                許可する<kbd className="rounded-[5px] bg-white/20 px-1.5 font-mono text-[11px] font-medium">{MOD}⏎</kbd>
-              </motion.button>
+              <GlassButton size="lg" onClick={() => onAnswer(false)} className="flex-1 text-[14.5px]">
+                やめる<kbd className="ml-2 rounded-[5px] bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] px-1.5 font-mono text-[11px] font-medium text-mute">esc</kbd>
+              </GlassButton>
+              <GlassButton size="lg" material="tinted" onClick={() => onAnswer(always ? "always" : "once")} className="flex-1 bg-accent text-[14.5px] text-white">
+                許可する<kbd className="ml-2 rounded-[5px] bg-white/20 px-1.5 font-mono text-[11px] font-medium">{MOD}⏎</kbd>
+              </GlassButton>
             </div>
           </motion.div>
         ) : (

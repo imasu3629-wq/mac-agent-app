@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { GlassButton } from "../liquid-glass";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, Crown, GripVertical, Plus, Trash2, Users, X } from "lucide-react";
@@ -283,9 +284,9 @@ export function TeamEditor({ open, onClose, using, onUse, onAddProvider }: { ope
                 変えた編成はすぐに保存され、次に送ったときから使います。
               </p>
               {!using && (
-                <button type="button" onClick={onUse} disabled={!team.lead} className="min-h-9 shrink-0 rounded-full bg-accent px-3.5 text-[13px] font-medium text-white disabled:opacity-40">
+                <GlassButton material="tinted" onClick={onUse} disabled={!team.lead} className="shrink-0 bg-accent text-white">
                   このチームを使う
-                </button>
+                </GlassButton>
               )}
             </div>
           </motion.div>

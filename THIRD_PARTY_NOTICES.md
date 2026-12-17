@@ -84,3 +84,35 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Liquid Glass UI（ガラスの部品）
+
+- 使っている場所: `src/components/liquid-glass/`（そのまま写したもの。手を加えていません）。アプリから使っているのは、設定のスイッチ・タブ・ボタン、チームの編成画面のスイッチとボタン、許可カードのボタンとチェック、右上のお知らせ
+- 入手元: https://github.com/bilalgursen/liquid-glass （コミット eb79ea775ff7f099145a2731c4468dc756337fbf、2026年12月16日）。説明は https://liquidglass.onemorethink.dev
+- ライセンス: MIT
+- 中のファイルの一部は、ほかのオープンソースの作品をもとにしていて、その著作権表示とライセンス（MIT）はファイルの中にそのまま残しています（例: `glass-wave-model.ts`・`glass-wave-renderer.ts` の Jakub Antalik による Distortion Waves）
+- 動きのもとにしている UI SDK（`@ui-sdk/core`・`@ui-sdk/react`、0.1.0-beta.13 に固定）は npm から入れています
+
+```
+MIT License
+
+Copyright (c) 2026 Bilal Abdullah Gürşen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

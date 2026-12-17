@@ -45,6 +45,14 @@ export function applyTheme(t: Theme, mode: Mode) {
   r.style.setProperty("--wp-base", ld(t.base));
   r.style.setProperty("--glow2", t.glow[0]);
   r.style.setProperty("--glow3", t.glow[1]);
-  if (mode === "auto") delete r.dataset.theme;
-  else r.dataset.theme = mode;
+  // いつも light か dark を書いておく（Liquid Glass の部品は data-theme を見て、ガラスの色を決める）。
+  // 自動のときは Mac の設定に合わせ、変わったら書き直す
+  autoMode = mode === "auto";
+  r.dataset.theme = autoMode ? (darkQuery().matches ? "dark" : "light") : mode;
+  if (!watching && typeof window !== "undefined") {
+    watching = true;
+    darkQuery().addEventListener("change", (e) => { if (autoMode) r.dataset.theme = e.matches ? "dark" : "light"; });
+  }
 }
+let autoMode = true, watching = false;
+const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");

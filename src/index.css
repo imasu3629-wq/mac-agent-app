@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Tailwind の dark: は、data-theme（いつも light か dark。src/lib/themes.ts）に合わせる。Liquid Glass の部品が使う */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /*
   自分で書いたスタイルは必ず @layer base / @layer components の中に入れる。

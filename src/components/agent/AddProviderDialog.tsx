@@ -6,6 +6,7 @@ import { connectCustom, connectProvider, useConnections, type ApiFormat } from "
 import { verifyAgent } from "../../lib/acpProvider";
 import { isTauri } from "../../lib/env";
 import { notify } from "../../lib/notify";
+import { GlassTabs } from "../liquid-glass";
 import { openExternal } from "../../lib/openExternal";
 import { cn } from "../../lib/utils";
 import { ease, spring } from "../../lib/motion";
@@ -255,14 +256,14 @@ function CustomApiCard() {
           <span className="grid size-[34px] shrink-0 place-items-center rounded-[28%] bg-[light-dark(#fff,#2c2c2e)] text-mute shadow-[0_0_0_0.5px_var(--line)]"><Server className="size-[17px]" /></span>
           <p className="min-w-0 flex-1 text-[12px] leading-snug text-mute">一覧にない API や、自分で動かしているサーバー（vLLM・LiteLLM など）をつなぎます。</p>
         </div>
-        <div className="relative grid grid-cols-2 rounded-full bg-bg/50 p-0.5" role="radiogroup" aria-label="API の形">
-          {FORMATS.map((f) => (
-            <button key={f.id} type="button" role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)} className={cn("relative h-8 rounded-full text-[12.5px]", format === f.id ? "font-semibold" : "text-mute hover:text-ink")}>
-              {format === f.id && <motion.span layoutId="custom-format" transition={spring} className="glass-strong absolute inset-0 rounded-full" />}
-              <span className="relative">{f.name}</span>
-            </button>
-          ))}
-        </div>
+        <GlassTabs
+          aria-label="API の形"
+          size="md"
+          value={format}
+          onValueChange={setFormat}
+          className="flex! w-full *:data-[slot=segmented-control-item]:flex-1"
+          options={FORMATS.map((f) => ({ value: f.id, label: f.name }))}
+        />
         <p className="px-1 text-[11.5px] text-mute">{fmt.note}</p>
         <div className="grid gap-2 sm:grid-cols-[1fr_1.6fr]">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="名前（例: 会社の AI）" aria-label="名前" maxLength={30} disabled={busy} className={field} />

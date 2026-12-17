@@ -332,7 +332,8 @@ class Turn {
           ? { type: "text", text: rest.map(([k, v]) => `${k}: ${typeof v === "string" ? this.shortText(v) : JSON.stringify(v)}`).join("\n") }
           : undefined;
     const options: Json[] = Array.isArray(p.options) ? p.options : [];
-    const pick = (...kinds: string[]) => options.find((o) => kinds.includes(o.kind));
+    // 先に書いた種類を優先する（AI が並べた順ではなく）
+    const pick = (...kinds: string[]) => kinds.map((k) => options.find((o) => o.kind === k)).find(Boolean);
     let answer: ApprovalAnswer;
     try {
       answer = await this.ctx.requestApproval({
