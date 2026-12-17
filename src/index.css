@@ -337,6 +337,9 @@
   }
   @keyframes ui-mor-tip { from { opacity: 0; transform: translate(-50%, calc(-100% - 2px)); } }
   .ui-mor-ink { fill: var(--ui-mor-ink); }
+  /* 色のないアイコン（OpenAI など）は currentColor で描くので、文字の色にする */
+  .ui-mor-mark { color: var(--ui-mor-ink); }
+  .ui-mor-server { stroke: color-mix(in srgb, var(--ui-mor-ink) 60%, transparent); }
   .ui-mor-pixel { fill: var(--ui-mor-agent); }
   .ui-mor-band-far { stop-color: var(--ui-mor-band); stop-opacity: 0.35; }
   .ui-mor-band-near { stop-color: var(--ui-mor-band); stop-opacity: 1; }

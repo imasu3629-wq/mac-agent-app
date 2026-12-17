@@ -1,58 +1,48 @@
-import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { isCustomId, providerDef } from "../../lib/catalog";
+import { connectionName, useConnections } from "../../lib/connections";
 
 /*
- * 最初の画面のイラスト。斜めから見た輪の上に、つなげる予定の AI が並び、
+ * 最初の画面のイラスト。斜めから見た輪の上に、つながっているプロバイダーが並び、
  * それぞれから真ん中（このアプリ）へ光の線がのびて、ときどき小さな光が走る。横にドラッグすると回る。
  * affectUI の Model Orbit（MIT License, Copyright (c) 2026 Florian Höller）をもとに、
- * 並ぶ AI・タイルの大きさ・色（アクセントカラーに合わせる）・日本語の名前を変えたもの。見た目は index.css の .ui-mor。
+ * 並ぶ AI（つないだものだけ。アイコンは LobeHub Icons）・タイルの大きさ・色（アクセントカラーに合わせる）・日本語の名前を変えたもの。見た目は index.css の .ui-mor。
  * 飾りなので、読み上げでは1枚の絵として扱う。
  */
 
-type OrbitAgent = { name: string; logo: ReactNode };
+type OrbitAgent = { id: string; name: string; logo: ReactNode };
 
-const Mark = ({ children, box = "0 0 24 24" }: { children: ReactNode; box?: string }) => (
-  <svg viewBox={box} width="24" height="24" x="-12" y="-12" aria-hidden="true">{children}</svg>
-);
-
-// 各社のマーク（affectUI のまま）
-const OpenAILogo = () => (
-  <Mark>
-    <path className="ui-mor-ink" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z" />
-  </Mark>
-);
-const ClaudeLogo = () => (
-  <Mark>
-    <path fill="#D97757" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z" />
-  </Mark>
-);
-// Kiro と Devin は公式のマークがないので、それぞれ簡単な印（おばけ、頭文字）で表す
-const KiroMark = () => (
-  <Mark>
-    <path fill="#7B61FF" d="M12 2.5c-4.4 0-7.5 3.3-7.5 7.8v9.9c0 .9 1 1.3 1.6.7l1.5-1.4c.4-.4 1-.4 1.4 0l1.6 1.5c.4.4 1 .4 1.4 0l1.6-1.5c.4-.4 1-.4 1.4 0l1.5 1.4c.6.6 1.6.2 1.6-.7v-9.9c0-4.5-3.1-7.8-7.5-7.8Z" />
-    <ellipse cx="9.6" cy="10.6" rx="1.3" ry="1.7" fill="#fff" />
-    <ellipse cx="14.4" cy="10.6" rx="1.3" ry="1.7" fill="#fff" />
-  </Mark>
-);
-const DevinMark = () => (
-  <Mark>
-    <rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#0E8A73" />
-    <text x="12" y="16.6" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#fff" fontFamily="-apple-system, BlinkMacSystemFont, sans-serif">D</text>
-  </Mark>
+/** プロバイダーのアイコン（src/assets/providers の決まった SVG だけ）を、タイルの真ん中に 24×24 で置く */
+const place = (raw: string) =>
+  raw.replace(/<title>[\s\S]*?<\/title>/, "").replace(/\swidth="1em"/, ' width="24"').replace(/\sheight="1em"/, ' height="24"').replace("<svg", '<svg x="-12" y="-12"');
+const IconMark = ({ raw }: { raw: string }) => <g className="ui-mor-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: place(raw) }} />;
+// カスタム API はサーバーの絵
+const ServerMark = () => (
+  <svg viewBox="0 0 24 24" width="24" height="24" x="-12" y="-12" aria-hidden="true" fill="none" className="ui-mor-server" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="7.5" rx="2" />
+    <rect x="3" y="13.5" width="18" height="7.5" rx="2" />
+    <path d="M7 6.75h.01M7 17.25h.01" />
+  </svg>
 );
 
-const AGENTS: OrbitAgent[] = [
-  { name: "Claude", logo: <ClaudeLogo /> },
-  { name: "ChatGPT", logo: <OpenAILogo /> },
-  { name: "Kiro", logo: <KiroMark /> },
-  { name: "Devin", logo: <DevinMark /> },
-];
+/** つながっているプロバイダーだけを、輪の上に並べる */
+function useOrbitAgents(): OrbitAgent[] {
+  const list = useConnections();
+  return useMemo(
+    () => list.map((c) => {
+      const def = providerDef(c.id);
+      return { id: c.id, name: connectionName(c), logo: def && !isCustomId(c.id) ? <IconMark raw={def.icon} /> : <ServerMark /> };
+    }),
+    [list],
+  );
+}
 
 /* ---------- 絵の決まり（960 × 540 の中に描く） ---------- */
 const W = 960, H = 540, CX = 480, CY = 250;
 const R = 400;            // 輪の半径
 const FLAT = 0.5;         // 斜めから見た平たさ
 const LEAN = 0.62;        // タイルの傾き（輪より少しだけ起こして、マークを読みやすく）
-const TILE = 84;          // タイルの大きさ（元は 60。並ぶ数が少ないので大きくした）
+const TILE = 84;          // タイルの大きさ（元は 60。並ぶ数が少ないときの大きさ。多いときは小さくする）
 const HUB_R = 40;         // 真ん中の丸の半径。光の線はこのふちに届く
 const HUB = [1, 0, 1, 1, 1, 1, 1, 0, 1]; // 真ん中の 3×3 のドット
 const spot = (i: number, n: number) => 90 + 25 + (i * 360) / n; // 手前の少し横から並べる
@@ -135,6 +125,7 @@ function Sparks({ id, beams }: { id: string; beams: { b: Beam; near: number }[] 
 }
 
 export function AgentOrbit({ className }: { className?: string }) {
+  const agents = useOrbitAgents();
   const id = "ui-mor" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [turn, setTurn] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -181,18 +172,21 @@ export function AgentOrbit({ className }: { className?: string }) {
   };
 
   // 奥のタイルから描いて、手前のタイルが上に重なるようにする
-  const nodes = AGENTS
-    .map((m, i) => ({ ...m, i, ...pointAt(spot(i, AGENTS.length) + turn) }))
+  const nodes = agents
+    .map((m, i) => ({ ...m, i, ...pointAt(spot(i, agents.length) + turn) }))
     .sort((a, b) => a.y - b.y);
   const beams = nodes.map((n) => ({ b: beamFor(n.x, n.y, n.near), near: n.near, i: n.i }));
-  const half = TILE / 2;
+  // 6 つを超えたら、重ならないようタイルを小さくする
+  const fit = Math.max(0.6, Math.min(1, Math.sqrt(6 / Math.max(1, agents.length))));
+  const tile = TILE * fit;
+  const half = tile / 2;
 
   return (
     <div
       ref={box}
       className={["ui-mor", className].filter(Boolean).join(" ")}
       role="img"
-      aria-label="つなげる予定の AI（Claude、ChatGPT、Kiro、Devin）が、このアプリにつながっている絵"
+      aria-label={agents.length ? `つながっている AI（${agents.map((a) => a.name).join("、")}）が、このアプリにつながっている絵` : "まだ AI がつながっていない、このアプリの絵"}
       data-dragging={dragging || undefined}
       onPointerDown={onDown}
       onPointerMove={onMove}
@@ -244,15 +238,15 @@ export function AgentOrbit({ className }: { className?: string }) {
           const s = 0.62 + n.near * 0.48;
           return (
             <g
-              key={`n${n.i}`}
+              key={`n${n.id}`}
               transform={`translate(${n.x.toFixed(1)} ${n.y.toFixed(1)}) scale(${s.toFixed(3)})`}
               style={{ opacity: 0.4 + n.near * 0.6 }}
               onPointerEnter={() => setHover(n.i)}
               onPointerLeave={() => setHover((h) => (h === n.i ? null : h))}
             >
               <g transform={`scale(1 ${LEAN})`}>
-                <rect className="ui-mor-chip ui-mor-tile" x={-half} y={-half} width={TILE} height={TILE} rx="24" filter={`url(#${id}-lift)`} />
-                <g transform="scale(1.6)">{n.logo}</g>
+                <rect className="ui-mor-chip ui-mor-tile" x={-half} y={-half} width={tile} height={tile} rx={24 * fit} filter={`url(#${id}-lift)`} />
+                <g transform={`scale(${(1.9 * fit).toFixed(3)})`}>{n.logo}</g>
               </g>
             </g>
           );

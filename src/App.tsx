@@ -612,7 +612,7 @@ export default function App() {
                   animate={{ rotate: [0, 8, -6, 0], scale: [1, 1.06, 0.97, 1] }}
                   transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
                 />
-                {/* つなげる予定の AI のイラスト。高さが足りない画面では出さない */}
+                {/* つながっているプロバイダーのイラスト。高さが足りない画面では出さない */}
                 <motion.div
                   initial={{ opacity: 0, scale: 0.94, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
