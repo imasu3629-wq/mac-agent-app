@@ -50,6 +50,8 @@ const AGENTS: &[(&str, Launch)] = &[
     ("copilot", Launch::Bin("copilot", &["--acp", "--stdio"])),
     // https://kiro.dev/docs/cli/acp/
     ("kiro", Launch::Bin("kiro-cli", &["acp"])),
+    // Google Antigravity CLI（https://antigravity.google/docs/ide/extensions/acp）
+    ("agy", Launch::Bin("agy", &["acp"])),
     ("devin", Launch::Devin),
 ];
 const DEVIN_URL: &str = "wss://api.devin.ai/acp/live";
@@ -103,6 +105,17 @@ async fn login_path() -> String {
             }
         }
         _ => fallback,
+    }
+}
+
+impl Agents {
+    /// ログインシェルと同じ PATH
+    pub(crate) async fn path_env(&self) -> String {
+        self.path.get_or_init(login_path).await.clone()
+    }
+    /// コマンドの場所（ログインシェルと同じ PATH から探す）
+    pub(crate) async fn find(&self, name: &str) -> Option<PathBuf> {
+        find_in(&self.path_env().await, name)
     }
 }
 

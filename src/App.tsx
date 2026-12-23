@@ -31,6 +31,8 @@ import { ease, soft, spring } from "./lib/motion";
 import { MOD, isTauri } from "./lib/env";
 import { AGENT_MODES, SIDE_WIDTH, getSettings, stepScale, updateSettings, useSettings } from "./lib/settings";
 import { AGENT_NAMES } from "./lib/acpProvider";
+import { useAgy } from "./lib/agyAccounts";
+import { AgyLoginDialog } from "./components/agent/AgyLoginDialog";
 import { connectionName } from "./lib/connections";
 import { AddProviderDialog } from "./components/agent/AddProviderDialog";
 import { notify } from "./lib/notify";
@@ -153,7 +155,10 @@ export default function App() {
   const isTeam = !!current.team;
   // チームのとき、ファイルを扱える AI（エージェント）が1人でもいるか
   const teamHasAgent = isTeam && [team.lead, ...team.subs].some((s) => !!connected.find((m) => m.id === s?.provider)?.agent);
-  const agentName = current.agent ? AGENT_NAMES[current.agent] : null;
+  const agy = useAgy();
+  const agyEmail = current.agent === "agy" ? (agy?.accounts.find((a) => a.active)?.email ?? agy?.live?.email) : undefined;
+  // Antigravity は、どのアカウントで動くかも見せる
+  const agentName = current.agent ? `${AGENT_NAMES[current.agent]}${agyEmail ? `（${agyEmail}）` : ""}` : null;
   const apiName = current.api ? connectionName(current.api) : null;
   const [teamOpen, setTeamOpen] = useState(false);
   const projects = useProjects();
@@ -765,6 +770,7 @@ export default function App() {
         <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onAddProvider={() => setAddOpen(true)} onCustomizeLayout={() => { setSettingsOpen(false); setLayoutOpen(true); }} onOpenTeam={() => { setSettingsOpen(false); setTeamOpen(true); }} />
         <TeamEditor open={teamOpen} onClose={() => setTeamOpen(false)} using={isTeam} onUse={() => { setModel("team"); setTeamOpen(false); }} onAddProvider={() => setAddOpen(true)} />
         <AddProviderDialog open={addOpen} onClose={() => setAddOpen(false)} />
+        <AgyLoginDialog />
         <PrintView />
       </motion.div>
       </div>

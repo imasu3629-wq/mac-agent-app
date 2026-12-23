@@ -8,6 +8,7 @@ import codex from "../assets/providers/codex.svg?raw";
 import geminiCli from "../assets/providers/gemini-cli.svg?raw";
 import copilot from "../assets/providers/copilot.svg?raw";
 import kiro from "../assets/providers/kiro.svg?raw";
+import antigravity from "../assets/providers/antigravity.svg?raw";
 import devin from "../assets/providers/devin.svg?raw";
 import openai from "../assets/providers/openai.svg?raw";
 import anthropic from "../assets/providers/anthropic.svg?raw";
@@ -64,7 +65,8 @@ export const CATALOG: ProviderDef[] = [
   // ---- この Mac のエージェント ----
   { id: "claude", name: "Claude Code", group: "agent", agent: "claude", icon: claude, contextWindow: 1_000_000, note: "ファイルの読み書き・コマンド。claude.ai のプランで動く", setup: "ターミナルで claude を開いて /login でログインしてください（Node.js 22 以上が必要です）。" },
   { id: "codex", name: "Codex", group: "agent", agent: "codex", icon: codex, contextWindow: 258_400, note: "ファイルの読み書き・コマンド。ChatGPT のプランで動く", setup: "ターミナルで codex login を実行してログインしてください（Node.js 22 以上が必要です）。" },
-  { id: "gemini-cli", name: "Gemini CLI", group: "agent", agent: "gemini", icon: geminiCli, contextWindow: 1_000_000, note: "ファイルの読み書き・コマンド。Google アカウントで動く", setup: "ターミナルで npm install -g @google/gemini-cli を実行し、gemini を開いてログインしてください。" },
+  { id: "antigravity", name: "Antigravity", group: "agent", agent: "agy", icon: antigravity, contextWindow: 1_048_576, note: "ファイルの読み書き・コマンド。Google アカウントのプランで動く。アカウントを複数登録して切り替えられる", setup: "ターミナルで curl -fsSL https://antigravity.google/cli/install.sh | bash を実行して agy を入れ、agy login でサインインしてください（Antigravity のアプリでサインイン済みなら、そのまま使えます）。" },
+  { id: "gemini-cli", name: "Gemini CLI", group: "agent", agent: "gemini", icon: geminiCli, contextWindow: 1_000_000, note: "Google Cloud のプロジェクト向け。個人の Google アカウントは Antigravity を使う", setup: "個人の Google アカウントでは、Gemini CLI にサインインできなくなりました（Google が Antigravity に移しました）。Antigravity をつないでください。Google Cloud のプロジェクトで使うときは、GOOGLE_CLOUD_PROJECT を設定してから gemini を開いてください。" },
   { id: "copilot", name: "GitHub Copilot CLI", group: "agent", agent: "copilot", icon: copilot, contextWindow: 200_000, note: "ファイルの読み書き・コマンド。GitHub Copilot のプランで動く", setup: "ターミナルで npm install -g @github/copilot を実行し、copilot を開いて /login でログインしてください。" },
   { id: "kiro", name: "Kiro CLI", group: "agent", agent: "kiro", icon: kiro, contextWindow: 200_000, note: "ファイルの読み書き・コマンド。Kiro のアカウントで動く", setup: "Kiro のサイトの手順で kiro-cli を入れ、ターミナルで kiro-cli login を実行してください。" },
   // ---- クラウドのエージェント ----

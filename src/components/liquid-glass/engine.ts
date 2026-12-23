@@ -672,8 +672,11 @@ export const HANDED_ON = new WeakSet<Event>()
 export type GlassTempo = 'default' | 'quick'
 /** What `quick` plays the motions at. Popups: × their pace. Menu: its spring times (seconds). */
 export const QUICK = {
-  /** The stretch (Select, Dropdown Menu): 2.12 × as fast opening (in place by 250 ms), 1.12 × closing (gone by 200 ms). */
-  stretch: { open: 2.12, close: 1.12 },
+  /**
+   * The stretch (Select, Dropdown Menu). Glass HQ's quick is 2.12 × opening and 1.12 × closing; the Mac Agent app
+   * plays it faster still, so a list is fully in about 250 ms after the press (the panel in about 80 ms) and gone by about 140 ms.
+   */
+  stretch: { open: 3.6, close: 1.6 },
   /** The morph (Popover, Dropdown Menu `over`): the way down included, in place by 250 ms; back in by 200 ms. */
   morph: { open: 3.4, close: 2.08 },
   /** The growing menu (Menu): MENU.open and MENU.close in place of Glass HQ's 0.42 and 0.32. */
@@ -3577,9 +3580,16 @@ function createEngine(): GlassEngine | null {
 
 let engine: GlassEngine | null | undefined
 
+/**
+ * Mac Agent app: the WebGL glass is off. In the app's WKWebView it drew at about 20 frames a second
+ * and held the page for 80–160 ms whenever a control was pressed. Every surface falls back to its
+ * CSS look, as without WebGL2. Set to `true` to bring the moving glass back.
+ */
+export const GLASS_ENGINE_ON = false
+
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
-  if (typeof window === 'undefined') return null
+  if (typeof window === 'undefined' || !GLASS_ENGINE_ON) return null
   if (engine === undefined) engine = createEngine()
   return engine
 }

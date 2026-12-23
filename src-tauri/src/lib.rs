@@ -2,6 +2,7 @@
 // ここに #[tauri::command] を作って Rust 側から API を呼ぶのが安全です。
 
 mod agents;
+mod agy;
 mod api;
 mod attach;
 mod pdf;
@@ -76,6 +77,8 @@ pub fn run() {
         .manage(api::Api::default())
         // 3D モデルのプレビュー（src/preview.rs）。決まった種類のファイルだけを画面に渡す
         .manage(preview::Preview::default())
+        // Antigravity のアカウントの追加（src/agy.rs）
+        .manage(agy::Login::default())
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::handle)
         .invoke_handler(tauri::generate_handler![
             set_ui_scale,
@@ -93,7 +96,16 @@ pub fn run() {
             api::api_cancel,
             preview::preview_info,
             attach::attach_read,
-            pdf::pdf_save
+            pdf::pdf_save,
+            agy::agy_accounts,
+            agy::agy_account_save,
+            agy::agy_account_use,
+            agy::agy_account_remove,
+            agy::agy_login_start,
+            agy::agy_login_finish,
+            agy::agy_login_cancel,
+            agy::agy_plan,
+            agy::agy_usage
         ])
         .setup(|app| {
             // 画面が出る前に、前回の大きさに合わせておく（標準の大きさで一瞬表示されるのを防ぐ）

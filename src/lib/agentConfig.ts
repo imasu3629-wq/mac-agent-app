@@ -36,6 +36,8 @@ export const MODE_VALUES: Partial<Record<AgentKind, Record<AgentMode, { mode: st
     auto: { mode: "agent", collaboration: "default" },
     full: { mode: "agent-full-access", collaboration: "default" },
   },
+  // Antigravity（agy acp）のモードは default・accept-edits・auto・plan。「すべて許可」は auto にして、残った確認はこのアプリが自動で許可する
+  agy: { plan: { mode: "plan" }, ask: { mode: "default" }, edits: { mode: "accept-edits" }, auto: { mode: "auto" }, full: { mode: "auto" } },
 };
 
 /** Effort（考える深さ）の呼び方。AI と同じ英語の名前（low・xhigh・max など）で出す */

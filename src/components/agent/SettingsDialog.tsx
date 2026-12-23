@@ -4,12 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Crown, Folder, LayoutPanelLeft, Monitor, Moon, Plus, RefreshCw, RotateCcw, Sun, Users, X } from "lucide-react";
+import { Bot, ChartPie, Check, Crown, Folder, Keyboard, LayoutPanelLeft, Monitor, Moon, Palette, Plug, Plus, RefreshCw, RotateCcw, Sun, Users, X } from "lucide-react";
 import { MODES, THEMES } from "../../lib/themes";
 import { AGENT_MODES, CHAT_WIDTH, NAME_MAX, SCALES, SCALE_NAMES, SIDE_WIDTH, updateSettings, useSettings } from "../../lib/settings";
 import { MOD, hasBackend, isTauri } from "../../lib/env";
 import { notify } from "../../lib/notify";
 import { connectionName, disconnect, refreshModels, setConnectionModel, useConnections, type Connection } from "../../lib/connections";
+import { AgyAccounts } from "./AgyAccounts";
+import { UsagePanel } from "./UsagePanel";
 import { providerDef, isCustomId } from "../../lib/catalog";
 import { cn } from "../../lib/utils";
 import { spring } from "../../lib/motion";
@@ -20,6 +22,16 @@ import { Switch } from "./Switch";
 import { TextField } from "./TextField";
 
 const MODE_ICON = { auto: Monitor, light: Sun, dark: Moon } as const;
+/** 左のタブ。設定が多いので、種類ごとに分ける */
+const TABS = [
+  { id: "providers", name: "プロバイダー", icon: Plug },
+  { id: "agent", name: "AI の作業", icon: Bot },
+  { id: "usage", name: "使用量", icon: ChartPie },
+  { id: "display", name: "表示", icon: Palette },
+  { id: "input", name: "入力とプロフィール", icon: Keyboard },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+let lastTab: TabId = "providers";
 const pct = (s: number) => `${Math.round(s * 100)}%`;
 // Liquid Glass のタブを行いっぱいに広げ、項目を同じ幅にする
 const FILL = "flex! w-full *:data-[slot=segmented-control-item]:flex-1 *:data-[slot=segmented-control-item]:min-w-0 *:data-[slot=segmented-control-item]:px-1";
@@ -28,6 +40,19 @@ const FILL = "flex! w-full *:data-[slot=segmented-control-item]:flex-1 *:data-[s
 export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam, onAddProvider }: { open: boolean; onClose: () => void; /** レイアウトのカスタマイズを開く */ onCustomizeLayout: () => void; /** チームの編成を開く */ onOpenTeam: () => void; /** 「プロバイダーを追加」を開く */ onAddProvider: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const baseId = useId();
+  // 閉じて開き直しても、前に見ていたタブを出す
+  const [tab, setTab] = useState<TabId>(lastTab);
+  const pickTab = (id: TabId) => { lastTab = id; setTab(id); };
+  // 上下（横並びのときは左右）の矢印キーでタブを移る
+  const moveTab = (e: React.KeyboardEvent) => {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    const to = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : step ? (TABS.findIndex((t) => t.id === tab) + step + TABS.length) % TABS.length : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    pickTab(TABS[to].id);
+    requestAnimationFrame(() => document.getElementById(`${baseId}-tab-${TABS[to].id}`)?.focus());
+  };
   // 親が描き直すたびに新しい関数が来ても、開閉の処理をやり直さないように ref で持つ
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -51,7 +76,7 @@ export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam, o
   // Tab でフォーカスが外へ出ないようにする
   const trap = (e: React.KeyboardEvent) => {
     if (e.key !== "Tab" || !panel.current) return;
-    const items = [...panel.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex='-1'])")];
+    const items = [...panel.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter((el) => el.tabIndex >= 0);
     if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); last.focus(); }
@@ -74,28 +99,59 @@ export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam, o
             animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
             exit={{ opacity: 0, scale: 0.96, y: 8, filter: "blur(6px)" }}
             transition={spring}
-            className="glass-strong sheen scroll-soft relative max-h-full w-[min(500px,100%)] overflow-y-auto rounded-[26px] p-5 outline-none"
+            className="glass-strong sheen @container relative h-[min(640px,100%)] w-[min(800px,100%)] overflow-hidden rounded-[26px] outline-none"
           >
-            <div className="mb-4 flex items-center">
-              <h2 id={titleId} className="flex-1 text-[17px] font-semibold tracking-tight">設定</h2>
-              <motion.button whileTap={{ scale: 0.88 }} type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-mute hover:bg-hover hover:text-ink" aria-label="設定を閉じる">
-                <X className="size-[17px]" />
-              </motion.button>
+            <div className="flex h-full @max-[600px]:flex-col">
+              {/* 左のタブ。狭いウィンドウでは上に横並び */}
+              <nav className="flex w-[196px] shrink-0 flex-col border-r border-line px-3 pt-5 pb-4 @max-[600px]:w-full @max-[600px]:border-r-0 @max-[600px]:border-b @max-[600px]:pt-4 @max-[600px]:pb-2">
+                <h2 id={titleId} className="mb-3 px-2.5 text-[17px] font-semibold tracking-tight @max-[600px]:mb-2">設定</h2>
+                <div role="tablist" aria-label="設定の種類" aria-orientation="vertical" onKeyDown={moveTab} className="flex flex-col gap-0.5 @max-[600px]:flex-row @max-[600px]:[scrollbar-width:none] @max-[600px]:overflow-x-auto">
+                  {TABS.map((t) => {
+                    const on = t.id === tab;
+                    const Icon = t.icon;
+                    return (
+                      <button
+                        key={t.id}
+                        id={`${baseId}-tab-${t.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        aria-controls={`${baseId}-panel`}
+                        tabIndex={on ? 0 : -1}
+                        onClick={() => pickTab(t.id)}
+                        className={cn("relative flex min-h-9 shrink-0 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] font-medium", on ? "text-ink" : "text-mute hover:bg-hover hover:text-ink")}
+                      >
+                        {on && <motion.span layoutId="settings-tab" transition={spring} className="absolute inset-0 rounded-[10px] bg-hover shadow-[0_0_0_0.5px_var(--line)]" aria-hidden />}
+                        <Icon className={cn("relative size-[17px] shrink-0", on && "text-accent")} aria-hidden />
+                        <span className="relative truncate">{t.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-auto px-2.5 text-[11.5px] leading-snug text-faint @max-[600px]:hidden">
+                  <Kbd>{MOD} ,</Kbd> でいつでも開けます。変えた設定はすぐに保存されます。
+                </p>
+              </nav>
+              <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`} className="relative min-h-0 min-w-0 flex-1">
+                <motion.div
+                  key={tab}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.14 }}
+                  className="scroll-soft h-full space-y-5 overflow-y-auto px-5 pt-5 pb-6 @max-[600px]:pt-3"
+                >
+                  <p className="pr-10 text-[15px] font-semibold tracking-tight">{TABS.find((t) => t.id === tab)!.name}</p>
+                  {tab === "providers" && <><ProvidersSection onAdd={onAddProvider} /><TeamSection onOpen={onOpenTeam} /></>}
+                  {tab === "agent" && <AgentSection />}
+                  {tab === "usage" && <UsagePanel />}
+                  {tab === "display" && <><ScaleSection /><LayoutSection onCustomize={onCustomizeLayout} /><AppearanceSection /><AccentSection /></>}
+                  {tab === "input" && <><InputSection /><ProfileSection /></>}
+                </motion.div>
+              </div>
             </div>
-            <div className="space-y-5">
-              <ProvidersSection onAdd={onAddProvider} />
-              <TeamSection onOpen={onOpenTeam} />
-              <AgentSection />
-              <ScaleSection />
-              <LayoutSection onCustomize={onCustomizeLayout} />
-              <AppearanceSection />
-              <AccentSection />
-              <InputSection />
-              <ProfileSection />
-            </div>
-            <p className="mt-5 flex items-center gap-1.5 text-[12px] text-faint">
-              <Kbd>{MOD} ,</Kbd> でいつでも開けます。変えた設定はすぐに保存されます。
-            </p>
+            <motion.button whileTap={{ scale: 0.88 }} type="button" onClick={onClose} className="absolute top-3.5 right-3.5 z-10 grid size-8 place-items-center rounded-full text-mute hover:bg-hover hover:text-ink" aria-label="設定を閉じる">
+              <X className="size-[17px]" />
+            </motion.button>
           </motion.div>
         </motion.div>
       )}
@@ -454,6 +510,7 @@ function ProviderItem({ c }: { c: Connection }) {
           </button>
         </div>
       )}
+      {def?.agent === "agy" && <AgyAccounts />}
       {confirming && (
         <div className="mt-2 flex flex-wrap items-center gap-1 pl-[42px]">
           <span className="mr-1 text-[12.5px]">{c.masked ? "外して、キーチェーンのキーも消しますか？" : "一覧から外しますか？"}</span>

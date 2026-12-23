@@ -108,6 +108,11 @@ const TUNE = GOOEY
 const ITEMS = ':is([role=option],[role=menuitem],[data-glass-item])'
 /** After the eighth option starts to rise, the rest rise with it. */
 const LAST_STAGGERED_PLACE = 7
+/**
+ * Mac Agent app: open a surface as soon as its control is pressed, not when the press is let go
+ * (the release-gated opening below added the length of the click before anything moved).
+ */
+const OPEN_ON_PRESS = true
 const itemRevealEnd = (place: number) => Math.min(place, LAST_STAGGERED_PLACE) * TUNE.itemsGap + Math.max(TUNE.itemsFade, 0.01)
 /** What lights the surface where it is pressed: the items, and anything marked `data-glass-pick` (a popover's Close). */
 const PICKS = ':is([role=option],[role=menuitem],[data-glass-item],[data-glass-pick])'
@@ -1381,6 +1386,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     // that closes it) goes straight through, and so does a touch, which opens on its tap anyway.
     let waiting: { id: number; control: Element } | null = null
     const onGate = (ev: PointerEvent) => {
+      // This app opens on the press itself (OPEN_ON_PRESS): the list starts at once, with no wait for the release.
+      if (OPEN_ON_PRESS) return
       if (HANDED_ON.has(ev) || ev.button !== 0 || ev.pointerType === 'touch' || !(ev.target instanceof Element)) return
       const control = ev.target.closest('[aria-haspopup]')
       if (!control || !el.contains(control) || control.matches(":disabled, [data-disabled], [aria-disabled='true']")) return

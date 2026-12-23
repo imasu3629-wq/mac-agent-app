@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Bot, Plus } from "lucide-react";
 import { GlassPicker, type PickGroup } from "./GlassPicker";
 import { ProviderBadge } from "./ProviderBadge";
 import type { Model } from "../../lib/types";
@@ -27,9 +27,10 @@ export function ModelPicker({ models, value, onChange, onAddProvider }: { models
       width={320}
       actions={onAddProvider ? [{ label: "プロバイダーを追加…", icon: <Plus />, onSelect: onAddProvider }] : undefined}
       className="max-w-[min(200px,100%)] text-[13.5px]"
+      compact={460}
       trigger={
         <>
-          {cur && <ProviderBadge provider={cur.team ? "team" : cur.id} size={18} className="mr-0.5" />}
+          {cur ? <ProviderBadge provider={cur.team ? "team" : cur.id} size={18} className="mr-0.5" /> : <Bot className="size-4 shrink-0" />}
           <span className="truncate">{cur?.name ?? "AI を選ぶ"}</span>
         </>
       }

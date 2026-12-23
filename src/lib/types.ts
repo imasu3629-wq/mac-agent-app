@@ -73,7 +73,7 @@ export type Conversation = { id: string; title: string; messages: Message[]; upd
 export type Project = { id: string; name: string; path: string; createdAt: number; collapsed?: boolean };
 
 /** ACP で動かす AI エージェント（src-tauri/src/agents.rs の AGENTS と同じ名前） */
-export type AgentKind = "claude" | "codex" | "gemini" | "copilot" | "kiro" | "devin";
+export type AgentKind = "claude" | "codex" | "gemini" | "copilot" | "kiro" | "devin" | "agy";
 
 /** contextWindow: 一度に覚えていられる量（トークン）。コンテキストメーターの分母 */
 export type Model = {

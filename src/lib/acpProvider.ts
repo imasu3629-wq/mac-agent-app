@@ -8,7 +8,7 @@ import { hasBackend, isTauri } from "./env";
 import { MODE_VALUES, choicesOf, rememberOptions, type ConfigOption } from "./agentConfig";
 import type { AgentContext, AgentKind, ApprovalAnswer, ApprovalPreview, Approval, Attachment, Message, StepStatus, ToolCall, ToolContent, ToolKind, ToolStatus } from "./types";
 
-export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", copilot: "GitHub Copilot CLI", kiro: "Kiro CLI", devin: "Devin" };
+export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", copilot: "GitHub Copilot CLI", kiro: "Kiro CLI", devin: "Devin", agy: "Antigravity" };
 const LOGIN_HELP: Record<AgentKind, string> = {
   claude: "ターミナルで claude を開いて /login でログインしてから、もう一度送ってください。",
   codex: "ターミナルで codex login を実行してログインしてから、もう一度送ってください。",
@@ -16,6 +16,7 @@ const LOGIN_HELP: Record<AgentKind, string> = {
   copilot: "ターミナルで copilot を開いて /login でログインしてから、もう一度送ってください。",
   kiro: "ターミナルで kiro-cli login を実行してログインしてから、もう一度送ってください。",
   devin: "Devin の個人用アクセストークン（cog_…）を作り直して、設定の「接続済みプロバイダ」でつなぎ直してください。",
+  agy: "設定の「接続済みプロバイダ」の Antigravity で「アカウントを追加」からサインインするか、ターミナルで agy login を実行してから、もう一度送ってください。",
 };
 
 type Json = Record<string, any>;
@@ -40,6 +41,11 @@ async function connect(kind: AgentKind): Promise<AcpConnection> {
   const starting = (async () => {
     const c = await AcpConnection.start(kind);
     c.onNotification = (method, params) => {
+      // 残りの量が変わった知らせ（Claude Code は返事のたびに送ってくる）
+      if (method === "quota/status_update") {
+        if (Array.isArray(params?.pools)) quotaListeners.forEach((fn) => fn(kind, params.pools));
+        return;
+      }
       if (method !== "session/update") return;
       const u = params?.update ?? {};
       // モデルやモードが変わった知らせ（AI の側で変わることもある）
@@ -334,6 +340,11 @@ class Turn {
     const options: Json[] = Array.isArray(p.options) ? p.options : [];
     // 先に書いた種類を優先する（AI が並べた順ではなく）
     const pick = (...kinds: string[]) => kinds.map((k) => options.find((o) => o.kind === k)).find(Boolean);
+    // 「すべて許可」なのに確認してくる AI（Antigravity は確認しないモードがない）には、このアプリが代わりに許可する
+    if (this.kind === "agy" && getSettings().agentMode === "full") {
+      const yes = pick("allow_once", "allow_always");
+      if (yes) return { outcome: { outcome: "selected", optionId: yes.optionId } };
+    }
     let answer: ApprovalAnswer;
     try {
       answer = await this.ctx.requestApproval({
@@ -379,6 +390,63 @@ async function applyConfig(session: Session, signal: AbortSignal) {
   if (want && !session.config.some((o) => o.category === "mode") && session.mode !== want.mode && session.modes.includes(want.mode)) {
     await abortable(session.conn.request("session/set_mode", { sessionId: session.id, modeId: want.mode }), signal);
     session.mode = want.mode;
+  }
+}
+
+/**
+ * そのエージェントの接続とセッションを捨てる。次に送ったときに起動し直す
+ * （Antigravity のアカウントを切り替えたとき：動いている agy は前のアカウントのまま）
+ */
+export async function resetAgent(kind: AgentKind) {
+  const c = await connections.get(kind)?.catch(() => null);
+  connections.delete(kind);
+  for (const [k, s] of sessions) if (s.kind === kind) sessions.delete(k);
+  await c?.close().catch(() => {});
+}
+
+/** 残りの量（ACP の quota/status の pools）。Claude Code と Codex が教えてくれる */
+export type QuotaPool = { poolId: string; label?: string; url?: string; state?: string; meters: Json[] };
+const quotaListeners = new Set<(kind: AgentKind, pools: QuotaPool[]) => void>();
+/** 残りの量が変わった知らせを受け取る */
+export function onQuotaUpdate(fn: (kind: AgentKind, pools: QuotaPool[]) => void) {
+  quotaListeners.add(fn);
+  return () => { quotaListeners.delete(fn); };
+}
+
+/**
+ * 残りの量を聞く。教えてくれない AI は null。
+ * Claude Code は会話（セッション）を始めるまで量を読まないので、空なら会話を始めてから聞き直す。
+ * 始めた会話には何も送らないので、料金や利用枠は使わない
+ */
+export async function loadQuota(kind: AgentKind): Promise<QuotaPool[] | null> {
+  if (!hasBackend) throw new Error(`${AGENT_NAMES[kind]} は Mac アプリの中でだけ使えます。`);
+  try {
+    const conn = await connect(kind);
+    const ask = async () => {
+      const res = await conn.request("quota/status", {});
+      return (Array.isArray(res?.pools) ? res.pools : []) as QuotaPool[];
+    };
+    let pools = await ask();
+    if (!pools.length) {
+      // 会話を始めると、少しあとで quota/status_update が届く
+      let stop = () => {};
+      const pushed = new Promise<QuotaPool[]>((resolve) => {
+        const off = onQuotaUpdate((k, p) => { if (k === kind && p.length) resolve(p); });
+        const t = setTimeout(() => resolve([]), 8000);
+        stop = () => { off(); clearTimeout(t); resolve([]); };
+      });
+      try {
+        await conn.request("session/new", { cwd: await workdir(), mcpServers: [] });
+        pools = await ask();
+        if (!pools.length) pools = await pushed;
+      } finally {
+        stop();
+      }
+    }
+    return pools;
+  } catch (e) {
+    if (e instanceof AcpError && e.code === -32601) return null;
+    throw friendly(kind, e);
   }
 }
 

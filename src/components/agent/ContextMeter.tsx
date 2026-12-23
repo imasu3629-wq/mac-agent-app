@@ -52,7 +52,7 @@ export function ContextMeter({ usage, limit: estimateLimit, real }: { usage: Usa
         onClick={() => { const next = !pinned; setPinned(next); setOpen(next); }}
         aria-expanded={open}
         aria-label={`コンテキスト ${pct}% 使用（${real ? "" : "約 "}${formatTokens(used)} / ${formatTokens(limit)} トークン）`}
-        className="flex h-9 items-center gap-1.5 rounded-full px-2 text-[12.5px] font-medium text-mute tabular-nums transition-colors hover:bg-hover hover:text-ink"
+        className="flex h-9 items-center gap-1.5 rounded-full px-2 text-[12.5px] font-medium text-mute tabular-nums transition-colors hover:bg-hover hover:text-ink @max-[440px]:w-9 @max-[440px]:justify-center @max-[440px]:px-0"
       >
         <svg viewBox="0 0 18 18" className="size-[18px] -rotate-90" aria-hidden>
           <circle cx="9" cy="9" r={R} fill="none" strokeWidth="2.2" className="stroke-[color-mix(in_srgb,var(--ink)_12%,transparent)]" />
@@ -65,8 +65,8 @@ export function ContextMeter({ usage, limit: estimateLimit, real }: { usage: Usa
             transition={spring}
           />
         </svg>
-        {/* 入力欄が狭いときは輪だけにする（数字は押すと出る内訳で見られる） */}
-        <span className="@max-[380px]:hidden">{pct}%</span>
+        {/* 入力欄が狭いときは輪だけの丸いボタンにする（数字は押すと出る内訳で見られる） */}
+        <span className="@max-[440px]:hidden">{pct}%</span>
       </button>
       <AnimatePresence>
         {open && (

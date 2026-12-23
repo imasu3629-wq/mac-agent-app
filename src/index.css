@@ -177,6 +177,31 @@
     border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .15s;
   }
   .side-handle:hover::after, .side-handle[data-active]::after, .side-handle:focus-visible::after { opacity: .55; }
+  /*
+    入力欄のチップ（＋・AI・モデル・Effort・任せる範囲・チーム）。CSS だけのガラス：
+    少し透ける面に、上のふちの光と細い輪郭。ぼかし（backdrop-filter）は使わない（入力欄の中では効かず、重くなるだけ）
+  */
+  .chip {
+    display: inline-flex; align-items: center; height: 36px; border-radius: 999px; outline: none; user-select: none;
+    background: light-dark(rgba(255, 255, 255, .72), rgba(255, 255, 255, .055));
+    box-shadow:
+      inset 0 1px 0 light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .09)),
+      0 0 0 .5px light-dark(rgba(0, 0, 0, .12), rgba(255, 255, 255, .14)),
+      0 1px 2px light-dark(rgba(0, 0, 0, .06), rgba(0, 0, 0, .3));
+    transition: background-color .12s ease, transform .1s ease, color .12s ease;
+  }
+  .chip:hover { background: light-dark(rgba(255, 255, 255, .96), rgba(255, 255, 255, .1)); }
+  .chip:active, .chip[data-open], .chip[aria-expanded="true"] { background: light-dark(rgba(255, 255, 255, 1), rgba(255, 255, 255, .14)); }
+  .chip:active { transform: scale(.96); }
+  .chip:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
+  /* 小さな一覧が、押したところから素早く出る（UI SDK が開く最初の一瞬と、閉じる間に data-starting-style / data-ending-style を付ける） */
+  .pop {
+    transform-origin: var(--transform-origin, bottom left);
+    transition: opacity .12s ease-out, transform .14s cubic-bezier(.2, .9, .25, 1);
+  }
+  .pop[data-starting-style], .pop[data-ending-style] { opacity: 0; transform: scale(.96) translateY(4px); }
+  .pop[data-ending-style] { transition-duration: .09s; }
+  @media (prefers-reduced-motion: reduce) { .pop { transition: none; } }
   .drag { -webkit-app-region: drag; }
   .no-drag { -webkit-app-region: no-drag; }
   .scroll-soft { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
@@ -401,6 +426,34 @@
   }
 }
 
+/*
+  入力欄のチップの丸い形（src/components/agent/GlassPicker.tsx）。
+  アイコンだけのチップ（＋・任せる範囲。data-round）と、入力欄が狭くて名前を隠したチップ（data-compact="620" なら 620px より狭いとき）は、
+  幅を高さと同じにして、まん丸にする。表示の大きさを変えても、ほかのチップに押されても、縮んで楕円にならない。
+  隠すのは、いちばん前のアイコン以外（名前・プランの札・∨）。
+  チップに付いた余白のクラス（px-2.5 など）より強くするため、レイヤーの外に置く
+*/
+.chip[data-round] { width: 36px; min-width: 36px; flex-shrink: 0; padding-inline: 0; justify-content: center; gap: 0; }
+@container (width < 620px) {
+  .chip[data-compact="620"] { width: 36px; min-width: 36px; flex-shrink: 0; padding-inline: 0; justify-content: center; gap: 0; }
+  .chip[data-compact="620"] > :not(:first-child) { display: none; }
+  .chip[data-compact="620"] > :first-child { margin: 0; }
+}
+@container (width < 520px) {
+  .chip[data-compact="520"] { width: 36px; min-width: 36px; flex-shrink: 0; padding-inline: 0; justify-content: center; gap: 0; }
+  .chip[data-compact="520"] > :not(:first-child) { display: none; }
+  .chip[data-compact="520"] > :first-child { margin: 0; }
+}
+@container (width < 480px) {
+  .chip[data-compact="480"] { width: 36px; min-width: 36px; flex-shrink: 0; padding-inline: 0; justify-content: center; gap: 0; }
+  .chip[data-compact="480"] > :not(:first-child) { display: none; }
+  .chip[data-compact="480"] > :first-child { margin: 0; }
+}
+@container (width < 460px) {
+  .chip[data-compact="460"] { width: 36px; min-width: 36px; flex-shrink: 0; padding-inline: 0; justify-content: center; gap: 0; }
+  .chip[data-compact="460"] > :not(:first-child) { display: none; }
+  .chip[data-compact="460"] > :first-child { margin: 0; }
+}
 /*
   PDF で保存するときの見た目（src/components/agent/PrintView.tsx）。
   画面には出さず、印刷（PDF への保存）のときだけ、アプリの画面の代わりに出す

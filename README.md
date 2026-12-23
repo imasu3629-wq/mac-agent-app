@@ -30,7 +30,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **つなぎ方:** AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の公式の変換ツール（`@agentclientprotocol/claude-agent-acp@0.118.0`、`@agentclientprotocol/codex-acp@2.16.0`）を `npx` で動かします。版は固定しています（`src-tauri/src/agents.rs` の `AGENTS`）。初めて使うときは変換ツールのダウンロードで少し待ちます。
 - **アカウントと料金:** ターミナルでログインしているアカウント（Claude は claude.ai、Codex は ChatGPT）で動き、使った分はそれぞれのプランの利用枠から引かれます。
 - **作業フォルダ:** AI はこのフォルダの中で読み書きし、コマンドを実行します。最初は `~/Documents/Agent` です。設定の「AI の作業」で変えられます。プロジェクトの会話では、そのプロジェクトのフォルダを使います。
-- **モデルと考える深さ:** 入力欄の2つのチップで選びます。モデルは「標準のモデル」のチップ、考える深さ（Effort。low・medium・high・xhigh・max など、AI と同じ英語の名前で出します）はその右の脳のチップです。どちらも Liquid Glass のセレクト（ガラスがふくらんで開くメニュー）で、開いたまま頭文字を打つとその項目へ飛べます。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
+- **モデルと考える深さ:** 入力欄の 1 つのチップ（「標準のモデル · default」のように、モデルと思考量を並べて出す）で選びます。ChatGPT のように、押すと出る板の上にいまのモデル、その下に思考量（Effort。low・medium・high・xhigh・max など、AI と同じ英語の名前で出します）のメーターが並びます。メーターは目盛りを押すか、つまみを横にドラッグして選びます（←→ キーでも動きます）。「default に戻す」で AI の設定のままに戻ります。モデルの行を押すと、同じ板の中がモデルの一覧に替わり、選ぶと元に戻ります（esc か「‹」でも戻ります）。思考量のない AI では、押すとすぐモデルの一覧が出ます（`ModelEffortPicker.tsx`。UI SDK の Popover）。選択肢は AI に聞いて出します（ACP の `session/options`。初めて開いたときに AI を起動して聞き、覚えておきます）。送るときに `session/set_config_option` で AI に伝えます。「標準のモデル」は、ターミナルの Claude Code・Codex の設定のままです。
 - **任せる範囲:** 入力欄の盾のボタンか、設定で選べます。次に送ったときから変わります。
   - 計画だけ: Claude は Plan、Codex は Read-only ＋計画モード。ファイルは変えずに計画を立てます
   - 毎回確認（最初の設定）: Claude は Manual、Codex は Read-only。ファイルの書き換えやコマンドの前に、毎回許可カードが出ます
@@ -57,10 +57,20 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 - **モデル:** API のプロバイダは、接続済みプロバイダの行・入力欄のチップ・チームの席で、使うモデルを選べます（一覧は ↻ で聞き直せます）。
 - **外す:** 接続済みプロバイダの行の「外す」で、キーもキーチェーンから消します。前の版で登録した DeepSeek のキーは、そのまま DeepSeek の接続として引き継ぎます。
 - **API でできること:** 会話だけです。ファイルの読み書きやコマンドの実行はしません。添えたフォルダやファイルはアプリが中身を読んで、文章として一緒に送ります（`src-tauri/src/attach.rs`。ホームフォルダか一時フォルダの中の文字のファイルだけ、1 ファイル 64 KB・全部で 400 KB まで。`.env`・鍵・隠しファイル・`node_modules` などは読みません）。送った分も料金に入ります。
-- **考えた中身:** DeepSeek・Qwen・OpenRouter などが返す考えた中身（`reasoning_content`・`reasoning`）と、Anthropic の thinking は「◯秒 考えました」で見られます。DeepSeek は入力欄の「Effort」で、off・low・high（標準）・max から選べます。
+- **考えた中身:** DeepSeek・Qwen・OpenRouter などが返す考えた中身（`reasoning_content`・`reasoning`）と、Anthropic の thinking は「◯秒 考えました」で見られます。DeepSeek はモデルと同じチップの思考量のメーターで、off・low・high（標準）・max から選べます。
 - **料金:** それぞれのサービスの残高・利用枠から引かれます。
 - **キーチェーンの確認:** アプリを作り直したあと、最初に送るときに、Mac が「キーチェーンの情報を使おうとしています」と聞くことがあります。「常に許可」を選んでください。
 - **アイコン:** カスタム API 以外は、各サービスのロゴ（LobeHub Icons、MIT）を `src/assets/providers/` に入れて出しています（THIRD_PARTY_NOTICES.md）。
+
+## Antigravity（複数のアカウント）
+
+- **入れ方:** ターミナルで `curl -fsSL https://antigravity.google/cli/install.sh | bash` を実行して `agy`（Antigravity CLI）を入れ、「プロバイダーを追加」で Antigravity をつなぎます。このアプリは `agy acp`（Google 公式の ACP サーバー）で動かします。Antigravity のアプリでサインイン済みなら、そのアカウントでそのまま動きます。
+- **アカウントの登録:** 設定の「プロバイダー」のタブの Antigravity に、アカウントの一覧が出ます。いまサインインしているアカウントは「登録」で登録します。「アカウントを追加」を押すと、ブラウザで Google のサインインの画面が開くので、追加したいアカウントでサインインします。サインインのあとに出るコードを、アプリに出る画面に貼り付けると登録されます（`agy login --no-browser` を使います。agy acp の `authenticate` で開く agy の画面は、ブラウザで真っ黒になることがあったため使っていません）。追加の前に、いまのアカウントは自動で登録されます。新しいサインインが成功するまで、いまのサインインは消しません（やめても、そのまま）。
+- **プラン:** アカウントの横に、Google AI のプラン（Pro・Plus・Ultra など）の札を出します。agy にはプランを出すコマンドがないので、`agy acp` の `authenticate` の返事（`_meta.antigravity.tier`）から読みます（`agy_plan`）。サインインしていないときに `authenticate` を呼ぶとサインインの画面が開くので、先に `agy login --status` で確かめ、個人の Google アカウントのときだけ聞きます。いま使っているアカウントの分しか読めないので、ほかのアカウントのプランは、切り替えたときに出ます。このアプリを開いてから、アカウントごとに 1 回だけ確かめます（agy を 2〜3 秒起動します）。
+- **切り替え:** 設定の「切り替える」か、入力欄のアカウントのチップで選びます。次に送ったときから、そのアカウントで動きます。入力欄の下とサイドバーにも、どのアカウントで動くかが出ます。
+- **しくみと注意:** Mac の Antigravity は、サインインをキーチェーンに 1 つだけ置き、Antigravity のアプリと agy がそれを一緒に使います（サービス `gemini`、アカウント `antigravity-unified`）。そこで、アカウントごとのサインインの写しをこのアプリのキーチェーン（`com.example.macagent` / `agy-account:<id>`）にしまい、切り替えるときに写しを戻します（`src-tauri/src/agy.rs`）。そのため、切り替えると **Antigravity のアプリと agy も同じアカウントになり**、同時に 2 つのアカウントでは動かせません。写しは画面側へ渡さず、画面にはメールアドレスだけを出します。Antigravity の置き場所は、agy と同じく `/usr/bin/security` で読み書きします（許可の画面が出ないように）。
+- **任せる範囲:** 計画だけ＝Plan、毎回確認＝Default、編集は任せる＝Accept edits、おまかせ＝Auto。「すべて許可」は Auto にして、それでも確認してきた操作はこのアプリが代わりに許可します。
+- **Gemini CLI について:** 個人の Google アカウントでは、Gemini CLI にサインインできなくなりました（Google が Antigravity に移しました）。個人のアカウントでは Antigravity を使ってください。
 
 ## チーム（司令塔とサブエージェント）
 
@@ -137,6 +147,14 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 
 右上の歯車ボタン、サイドバーの一番下の名前の行、または ⌘, で設定を開けます。変えた設定はすぐに保存され、次に開いたときも残ります。
 
+設定は左のタブで分けています（「プロバイダー」「AI の作業」「使用量」「表示」「入力とプロフィール」）。↑↓ キーでもタブを移れます。閉じて開き直すと、前に見ていたタブが出ます。ウィンドウが狭いときは、タブが上に横並びになります。
+
+- **使用量:** つないだ AI のプランの残りの量を、ドーナツのグラフで出します。外側の輪が 5 時間の枠、内側の輪が 1 週間の枠で、真ん中は少ないほうの残りです。リセットまでの時間も出ます。残りが 25% を切ると黄色、10% を切ると赤になります。
+  - Claude Code・Codex：ACP の `quota/status` で聞きます（1 つの円）。Claude Code は会話を始めるまで量を読まないので、空のときは会話（セッション）を始めてから聞き直します。何も送らないので、利用枠は使いません。返事のたびに届く `quota/status_update` で、表示も入れ替わります。Codex はクレジットの残りも出します。
+  - Antigravity：`agy usage --json` で聞きます。Gemini のモデルと、Claude と GPT のモデルで枠が分かれているので、円を 2 つ出します。いま使っているアカウントの量です。
+  - API キーで使うもの（DeepSeek など）は、使った分だけ払うので「量を出せないプロバイダ」に理由と一緒に並べます。
+  - 開いたときに読み、1 分以内に読んだものはそのまま使います。「すべて読み直す」か、カードの読み直すボタンで読み直します（`src/lib/usage.ts`、`src/components/agent/UsagePanel.tsx`）。
+
 - **表示の大きさ:** 文字やボタンなど、画面全体の大きさを 85%・100%・115%・130%・150% から選べます。⌘＋ / ⌘− で一段ずつ、⌘0 で標準に戻ります。Mac アプリでは Safari の拡大と同じ仕組み（`src-tauri/src/lib.rs` の `set_ui_scale`）で拡大し、起動したときも前回の大きさで開きます。左上の信号機ボタンは大きくならないので、上の列の位置は `src/index.css` の `--head-h` などで合わせています。
 - **レイアウト:** 「カスタマイズ…」を押すと、設定が閉じて下に調整の板が出ます。後ろの画面がそのままプレビューで、会話の欄と左のタブが点線で囲まれ、幅が書かれます（空の会話のときは見本の会話を出します）。会話の欄は 560〜1200px、左のタブは 220〜420px。左のタブは、ふだんもタブと会話の間をドラッグして変えられます（ダブルクリックで標準の 268px、矢印キーでも動きます）。
 - **外観:** 自動（Mac の設定に合わせる）、ライト、ダーク。
@@ -154,7 +172,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | ファイル | 役割 |
 |---|---|
 | ChatComposer.tsx | 入力欄・送信・停止。下の列に＋・モデル選択・コンテキストメーター |
-| GlassPicker.tsx | 入力欄のチップから開くガラスのセレクト（AI・モデル・Effort の選択で共通に使う。Liquid Glass の GlassSelect と同じ作りをチップの大きさにしたもの） |
+| GlassPicker.tsx | 入力欄のチップから開くガラスのセレクト（AI・モデル・Effort の選択で共通に使う。Liquid Glass の GlassSelect と同じ作りをチップの大きさにしたもの）。アイコンだけのチップと、入力欄が狭くて名前を隠したチップは、まん丸の 36px にする（`index.css` の `.chip[data-round]`・`.chip[data-compact]`）。とても狭いときは、ボタンを縮めずに 2 行に折り返す |
 | ModelPicker.tsx | AI の選択（入力欄のチップ） |
 | ContextMeter.tsx | コンテキストメーター（使った量の輪と内訳） |
 | ThinkingLoader.tsx | 考え中の表示 |
@@ -167,10 +185,12 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | ResponseStream.tsx / Markdown.tsx | 答えを Markdown として少しずつ表示 |
 | CodeBlock.tsx | コードの表示（色分け・コピー・行番号） |
 | AgentOrbit.tsx | 最初の画面のイラスト |
-| SettingsDialog.tsx | 設定の画面 |
+| SettingsDialog.tsx | 設定の画面（左のタブで分ける） |
+| UsagePanel.tsx | 設定の「使用量」（残りの量のドーナツのグラフ） |
 | LayoutEditor.tsx | レイアウトのカスタマイズ（会話の欄と左のタブの幅） |
-| ModeSwitch.tsx | 入力欄の「AI に任せる範囲」 |
-| AgentModelPicker.tsx | エージェントのモデルと Effort（2つのチップ） |
+| ModeSwitch.tsx | 入力欄の「AI に任せる範囲」（盾のアイコンだけの丸いボタン。マウスを止めると、いまの範囲の名前が出る） |
+| ModelEffortPicker.tsx | 入力欄の「モデルと思考量」のチップ（上にモデル、その下に思考量のメーター） |
+| AgentModelPicker.tsx | エージェントのモデルと思考量（ModelEffortPicker を使う） |
 | Popover.tsx | 小さなメニュー（入力欄や左のタブの「…」で使う） |
 | PrintView.tsx | PDF で保存するときの見た目 |
 | PreviewPanel.tsx / ModelViewer.tsx | 3D モデルのプレビュー（右のパネルと、three.js で描く部分） |
@@ -183,7 +203,7 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 | PartList.tsx | 答えの部品を並べる。チームの作業カード（司令塔・サブ1人分）もここ |
 | ProviderBadge.tsx | AI ごとの目印（各社のアイコン。カスタム API はサーバーの印） |
 | AddProviderDialog.tsx | プロバイダーを追加（一覧と左の「接続」、いちばん下にカスタム API） |
-| ApiModelPicker.tsx | API のモデル選択（入力欄のチップ） |
+| ApiModelPicker.tsx | API のモデル選択（DeepSeek は思考量も。ModelEffortPicker を使う） |
 
 画面側（App.tsx）は Part というデータを部品に渡しているだけなので、部品ごとに入れ替えられます。
 ツールの種類（`kind`）と中身（`content` の `diff` / `terminal`）の形は、AI エージェント共通の通信の決まり ACP（Agent Client Protocol）の `tool_call` に合わせてあります。
@@ -273,6 +293,9 @@ src/lib/catalog.ts      「プロバイダーを追加」に出す一覧（名�
 src/lib/connections.ts  つないだプロバイダの一覧（キーは持たない）と、つなぐ・外す
 src/lib/api.ts          API との会話
 src/lib/preview.ts      会話の中の 3D モデルと PDF を見つける・プレビューで開く
+src/lib/agyAccounts.ts  Antigravity のアカウントの一覧・切り替え・追加・プラン
+src/lib/usage.ts        設定の「使用量」：Claude Code・Codex・Antigravity の残りの量
+src-tauri/src/agy.rs    Antigravity のサインインの写しをしまって、切り替える。プランと使用量も読む
 src/lib/projects.ts     プロジェクト（フォルダごとの会話のまとまり）
 src/lib/agentConfig.ts  Claude Code・Codex の設定の選択肢（モデル・考える深さ・モード）
 src/lib/pdf.ts          答えや会話を PDF で保存する
