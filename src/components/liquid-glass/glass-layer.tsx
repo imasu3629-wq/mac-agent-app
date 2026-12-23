@@ -288,6 +288,12 @@ const GROW_WIDE = 128
 
 /** The CSS the glass relies on. Rendered once per page by <GlassStyles /> (React 19 dedupes it). */
 export const GLASS_CSS = `
+/*
+  React hoists this style to the very top of <head>, ahead of the page's CSS, so the first layer it
+  names would be ordered first. Name the whole order here (UI SDK lowest, then Tailwind's), or the
+  UI SDK's resets (background: none on popovers) would beat the app's components layer.
+*/
+@layer ui-sdk, properties, theme, base, components, utilities;
 ${TEMPO_CSS}
 /* Layered, so a utility class on the host (absolute, fixed) still wins over relative. */
 @layer components{:where([data-glass-host]){position:relative;isolation:isolate}}

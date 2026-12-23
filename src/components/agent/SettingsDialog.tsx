@@ -132,15 +132,16 @@ export function SettingsDialog({ open, onClose, onCustomizeLayout, onOpenTeam, o
                   <Kbd>{MOD} ,</Kbd> でいつでも開けます。変えた設定はすぐに保存されます。
                 </p>
               </nav>
-              <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`} className="relative min-h-0 min-w-0 flex-1">
+              <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                {/* タブの名前の行はスクロールしない（右上の閉じるボタンと、中身が重ならないように） */}
+                <p className="shrink-0 px-5 pt-5 pr-14 pb-3 text-[15px] font-semibold tracking-tight @max-[600px]:pt-3">{TABS.find((t) => t.id === tab)!.name}</p>
                 <motion.div
                   key={tab}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.14 }}
-                  className="scroll-soft h-full space-y-5 overflow-y-auto px-5 pt-5 pb-6 @max-[600px]:pt-3"
+                  className="scroll-soft min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-6"
                 >
-                  <p className="pr-10 text-[15px] font-semibold tracking-tight">{TABS.find((t) => t.id === tab)!.name}</p>
                   {tab === "providers" && <><ProvidersSection onAdd={onAddProvider} /><TeamSection onOpen={onOpenTeam} /></>}
                   {tab === "agent" && <AgentSection />}
                   {tab === "usage" && <UsagePanel />}

@@ -4,6 +4,30 @@ Macで動く「AIエージェント」アプリの画面の試作です。React 
 見た目と動きは Apple の ChatGPT アプリのような、落ち着いた Mac らしい形を目指しています。
 この Mac に入っている **Claude Code**・**Codex**・**Gemini CLI**・**Copilot CLI**・**Kiro** を、そのまま動かせます（API キーはいりません）。OpenAI・Anthropic・Gemini・DeepSeek などの **API** や、自分で用意した **カスタム API** も、設定の「プロバイダーを追加」でキーを登録すると会話に使えます。
 
+## 画面
+
+この Mac の Claude Code・Codex・Antigravity などに作業を任せられます。ファイルを書き換える前やコマンドを動かす前には、何が起きるかを見せて許可を聞きます。
+
+![許可のカード：変更点を見てから許可する](docs/images/approval.png)
+
+テストの結果と、何を変えたかの表が残ります。
+
+![作業の結果：コマンドの出力と変更のまとめ](docs/images/work.png)
+
+モデルと思考量（Effort）は、入力欄の 1 つのチップで選べます。
+
+![モデルと思考量のメーター](docs/images/model-effort.png)
+
+Antigravity は Google アカウントを複数登録して切り替えられます。アカウントの横に Google AI のプランが出ます。
+
+![設定：プロバイダーと Antigravity のアカウント](docs/images/accounts.png)
+
+Claude Code・Codex・Antigravity のプランの残りの量を、ドーナツのグラフで確かめられます。
+
+![設定：使用量](docs/images/usage.png)
+
+（画面の写真は、作りもののデータで撮ったものです）
+
 ## できること
 
 - 入力欄の「＋」の横のメニューで、つないだ AI（Claude Code・Codex・Gemini CLI・Copilot CLI・Kiro・Devin・各社の API・カスタム API）を切り替えます（選んだものは次回も残ります）。エージェントは、その横でモデルと考える深さ、AI に任せる範囲も選べます。API は使うモデルを選べます
